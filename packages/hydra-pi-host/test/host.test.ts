@@ -135,6 +135,20 @@ describe("PiHost", () => {
 		expect(events.at(-1)).toEqual({ type: "agentEnd" });
 	});
 
+	it("reports what an agent has cost and how full its context is", async () => {
+		faux.setResponses([fauxAssistantMessage("Done.")]);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		type U = import("../src/protocol.js").SessionUsage;
+		const before = await call<U>({ method: "usage", params: { sessionId: s.sessionId } });
+		expect(before).toMatchObject({ cost: 0, subscription: false, tokens: { total: 0 } });
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "count the files" } });
+		await waitForEnd(s.sessionId);
+		const after = await call<U>({ method: "usage", params: { sessionId: s.sessionId } });
+		expect(after.tokens.total).toBeGreaterThan(0);
+		expect(after.context?.window).toBeGreaterThan(0);
+		expect(after.context?.tokens).toBeGreaterThan(0);
+	});
+
 	it("reports tool calls with their results", async () => {
 		writeFileSync(join(cwd, "notes.txt"), "hello from disk");
 		faux.setResponses([

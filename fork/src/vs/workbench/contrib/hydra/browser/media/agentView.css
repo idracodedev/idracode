@@ -965,3 +965,61 @@
 .hydra-agent .hydra-worktree-chip[hidden] {
 	display: none;
 }
+
+/* Above the chat: the agent's project, worktree, model and mode, and what it has used. */
+.hydra-agent .hydra-agent-bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	min-height: 26px;
+	padding: 2px 8px 2px 10px;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+	border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+}
+.hydra-agent .hydra-agent-bar .hydra-model {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: none;
+}
+.hydra-agent .hydra-usage {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 10px;
+	margin-left: auto;
+	font-family: var(--hydra-mono);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.hydra-agent .hydra-usage[hidden] {
+	display: none;
+}
+.hydra-agent .hydra-usage-cost.subscription {
+	opacity: 0.7;
+}
+.hydra-agent .hydra-usage-context {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.hydra-agent .hydra-usage-meter {
+	position: relative;
+	width: 36px;
+	height: 4px;
+	border-radius: 2px;
+	overflow: hidden;
+	background: var(--vscode-widget-border, var(--vscode-input-background));
+}
+.hydra-agent .hydra-usage-fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	background: var(--hydra-accent);
+}
+.hydra-agent .hydra-usage-context.full .hydra-usage-fill {
+	background: var(--vscode-editorWarning-foreground);
+}
+.hydra-agent .hydra-usage-context.full .hydra-usage-label {
+	color: var(--vscode-editorWarning-foreground);
+}

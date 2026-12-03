@@ -67,6 +67,7 @@ import {
 	PROTOCOL_VERSION,
 	type SavedSession,
 	type SessionInfo,
+	type SessionUsage,
 	type WorktreeInfo,
 } from "./protocol.js";
 
@@ -256,6 +257,8 @@ export class PiHost {
 				this.send({ event: "session", sessionId: session.sessionId, data: { type: "harnessChanged" } });
 				return describeHarness(session, this.agentDir, this.lastRequests.has(session.sessionId));
 			}
+			case "usage":
+				return this.usage(this.get(request.params.sessionId));
 			case "lastRequest": {
 				this.get(request.params.sessionId);
 				const last = this.lastRequests.get(request.params.sessionId);
@@ -923,6 +926,21 @@ export class PiHost {
 		if (!model) throw new Error(`Unknown model ${params.model.provider}/${params.model.id}`);
 		await session.setModel(model);
 		return this.sessionInfo(session);
+	}
+
+	/** What `session` has cost so far and how full its context is. */
+	private async usage(session: AgentSession): Promise<SessionUsage> {
+		const stats = session.getSessionStats();
+		const provider = session.model?.provider;
+		const runtime = await this.runtime;
+		const subscription = provider !== undefined && (await runtime.listCredentials()).some((c) => c.providerId === provider && c.type === "oauth");
+		const context = stats.contextUsage;
+		return {
+			cost: stats.cost,
+			tokens: { ...stats.tokens },
+			subscription,
+			...(context ? { context: { tokens: context.tokens, window: context.contextWindow, percent: context.percent } } : {}),
+		};
 	}
 
 	/** Saved sessions for a project, newest first. Sessions without a message are left out. */

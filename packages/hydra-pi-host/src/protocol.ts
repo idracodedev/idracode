@@ -398,7 +398,9 @@ export type HostRequest =
 	/** Saves the tools switched on now as the user's or project's `defaultTools`. */
 	| { id: number; method: "saveDefaultTools"; params: { sessionId: string; scope: DefaultsScope } }
 	/** The request body of the agent's last model call, if it made one. */
-	| { id: number; method: "lastRequest"; params: { sessionId: string } };
+	| { id: number; method: "lastRequest"; params: { sessionId: string } }
+	/** What the agent has cost so far and how full its context is. */
+	| { id: number; method: "usage"; params: { sessionId: string } };
 
 export type HostMethod = HostRequest["method"];
 
@@ -446,6 +448,21 @@ export interface HostResults {
 	reloadHarness: HarnessInfo;
 	saveDefaultTools: HarnessInfo;
 	lastRequest: { request?: ProviderRequestInfo };
+	usage: SessionUsage;
+}
+
+/**
+ * What an agent has used so far, from pi's session stats. `cost` is in US
+ * dollars at the model's list prices (0 for free models; with a
+ * subscription login nothing is billed per token).
+ */
+export interface SessionUsage {
+	cost: number;
+	tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+	/** Whether the model is used through a subscription login rather than an API key. */
+	subscription: boolean;
+	/** How full the context is; `tokens` is null when unknown (right after a compaction). */
+	context?: { tokens: number | null; window: number; percent: number | null };
 }
 
 export type HostResponse =

@@ -29,7 +29,7 @@ import { IHydraAgentChanges } from './agentChanges.js';
 import { ICodeEditorService } from '../../../../editor/browser/services/codeEditorService.js';
 import { IModelService } from '../../../../editor/common/services/model.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
-import { CodeReference, HistoryItem, HydraAgentEvent, IPiHostService, ModelRef, PromptContext, SavedSession, SessionInfo } from '../../../../platform/hydra/common/piHost.js';
+import { CodeReference, HistoryItem, HydraAgentEvent, IPiHostService, ModelRef, PromptContext, SavedSession, SessionInfo, SessionUsage } from '../../../../platform/hydra/common/piHost.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { activeCodeEditor, CopiedCodeTracker, currentEditorContext, referenceLabel, resolveReferences } from './editorContext.js';
 import { PromptInput, renderWithPills } from './promptInput.js';
@@ -56,6 +56,7 @@ import { IHostService } from '../../../services/host/browser/host.js';
 import { branchLabel, finishWorktree, projectOf } from './worktrees.js';
 import { FILE_LINK_CLASS, fileLinkTarget, FileLinkResolver, fileRefOf, openFileRef, parseFileRef, wantsFullEditor } from './fileLinks.js';
 import { IWorkbenchLayoutService } from '../../../services/layout/browser/layoutService.js';
+import { formatCost, formatTokens, percent } from './usageFormat.js';
 
 /** The agent a window shows, so a reload shows it again. */
 const CURRENT_AGENT_KEY = 'hydra.agent.current';
@@ -69,6 +70,9 @@ export class AgentViewPane extends ViewPane {
 	private modelLabel!: HTMLElement;
 	private modeButton!: HTMLButtonElement;
 	private stopButton!: HTMLButtonElement;
+	/** What the open agent has cost and how full its context is, in the bar above the chat. */
+	private usage!: HTMLElement;
+	private usageScheduler: RunOnceScheduler | undefined;
 
 	private _session: SessionInfo | undefined;
 	/** The agent shown; the Harness view follows it. */
@@ -78,6 +82,7 @@ export class AgentViewPane extends ViewPane {
 	private set session(value: SessionInfo | undefined) {
 		this._session = value;
 		this.hydraAgents.setFocused(value);
+		this.usageScheduler?.schedule(0);
 	}
 	/** Provider display names from pi ("OpenAI Codex"), for the model label. */
 	private readonly providerNames = new Map<string, string>();
@@ -167,6 +172,8 @@ export class AgentViewPane extends ViewPane {
 		this._register(this.tabs.onDidSelect(id => id ? void this.switchTo(id) : this.input.focus()));
 		this._register(this.tabs.onDidClose(id => void this.closeAgent(id)));
 		this._register(this.tabs.onDidChange(() => this.updateBadge()));
+		// The agent's settings and what it uses, above the chat; the composer keeps what goes with a message.
+		const bar = append(root, $('.hydra-agent-bar', { role: 'toolbar', 'aria-label': localize('hydra.agentBar', "Agent settings") }));
 		this.transcript = append(root, $('.hydra-transcript', { role: 'log', 'aria-live': 'polite' }));
 		this.fileLinks = new FileLinkResolver(this.fileService);
 		this._register(addDisposableListener(this.transcript, EventType.CLICK, e => this.onFileLink(e)));
@@ -194,9 +201,9 @@ export class AgentViewPane extends ViewPane {
 		this.copies = this._register(new CopiedCodeTracker(this.codeEditorService, this.workspace));
 
 		const meta = append(composer, $('.hydra-meta'));
-		this.projectChip = append(meta, $('button.hydra-project-chip', { type: 'button' })) as HTMLButtonElement;
+		this.projectChip = append(bar, $('button.hydra-project-chip', { type: 'button' })) as HTMLButtonElement;
 		this._register(addDisposableListener(this.projectChip, EventType.CLICK, () => this.pickProject()));
-		this.worktreeChip = append(meta, $('button.hydra-worktree-chip', { type: 'button' })) as HTMLButtonElement;
+		this.worktreeChip = append(bar, $('button.hydra-worktree-chip', { type: 'button' })) as HTMLButtonElement;
 		this.worktreeChip.hidden = true;
 		this._register(addDisposableListener(this.worktreeChip, EventType.CLICK, () => this.onWorktreeChip()));
 		this.resetWorktreeChoice();
@@ -207,8 +214,11 @@ export class AgentViewPane extends ViewPane {
 		}));
 		this.contextChip = append(meta, $('button.hydra-context-chip', { type: 'button' })) as HTMLButtonElement;
 		append(meta, $('span.hydra-hint')).textContent = localize('hydra.hint', "⏎ send   ⇧⏎ new line   esc stop");
-		this.modeButton = append(meta, $('button.hydra-mode', { type: 'button' })) as HTMLButtonElement;
-		this.modelLabel = append(meta, $('button.hydra-model', { type: 'button', title: localize('hydra.pickModel', "Choose model") })) as HTMLButtonElement;
+		this.modelLabel = append(bar, $('button.hydra-model', { type: 'button', title: localize('hydra.pickModel', "Choose model") })) as HTMLButtonElement;
+		this.modeButton = append(bar, $('button.hydra-mode', { type: 'button' })) as HTMLButtonElement;
+		this.usage = append(bar, $('span.hydra-usage', { role: 'status' }));
+		this.usage.hidden = true;
+		this.usageScheduler = this._register(new RunOnceScheduler(() => void this.updateUsage(), 300));
 		this.stopButton = append(meta, $('button.hydra-stop', { type: 'button' })) as HTMLButtonElement;
 		this.stopButton.textContent = localize('hydra.stop', "Stop");
 		this.stopButton.hidden = true;
@@ -243,6 +253,9 @@ export class AgentViewPane extends ViewPane {
 			const asks = this.tabs.track(e.sessionId, e.data);
 			if (e.sessionId === this.session?.sessionId) {
 				this.onAgentEvent(e.data);
+				if (e.data.type === 'turnEnd' || e.data.type === 'agentEnd' || e.data.type === 'compaction') {
+					this.usageScheduler?.schedule();
+				}
 			} else if (this.tabs.get(e.sessionId)) {
 				// An agent in another tab: its questions wait there, with a notification.
 				if (asks) {
@@ -265,6 +278,7 @@ export class AgentViewPane extends ViewPane {
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(HydraSettings.model)) {
 				this.updateModelLabel();
+				this.usageScheduler?.schedule();
 			}
 			if (e.affectsConfiguration(HydraSettings.agentScope)) {
 				this.tabs.refresh();
@@ -284,6 +298,7 @@ export class AgentViewPane extends ViewPane {
 		this.updateModelLabel();
 		this.updateContextChip();
 		this.updateProjectChip();
+		this.usageScheduler.schedule(0);
 		this.syncAgents(this.hydraAgents.agents);
 		void this.hydraAgents.refresh();
 	}
@@ -368,6 +383,54 @@ export class AgentViewPane extends ViewPane {
 			this.input.insertReference(ref);
 		} else if (text) {
 			this.input.insertText(text);
+		}
+	}
+
+	/** Shows what the open agent has cost so far and how full its context is. */
+	private async updateUsage(): Promise<void> {
+		const session = this.session;
+		if (!session) {
+			this.usage.hidden = true;
+			return;
+		}
+		let usage: SessionUsage;
+		try {
+			usage = await this.piHost.call('usage', { sessionId: session.sessionId });
+		} catch {
+			this.usage.hidden = true;
+			return;
+		}
+		if (this.session?.sessionId !== session.sessionId) {
+			return; // switched agents meanwhile
+		}
+		this.usage.hidden = false;
+		clearNode(this.usage);
+		const cost = append(this.usage, $('span.hydra-usage-cost'));
+		cost.textContent = formatCost(usage.cost);
+		cost.classList.toggle('subscription', usage.subscription);
+		const t = usage.tokens;
+		const costLine = usage.subscription
+			? localize('hydra.usageCostSubscription', "{0} at list prices; your subscription covers it", formatCost(usage.cost))
+			: localize('hydra.usageCost', "{0} spent by this agent so far", formatCost(usage.cost));
+		cost.title = [
+			costLine,
+			localize('hydra.usageTokens', "Tokens: {0} in, {1} out, {2} cache read, {3} cache write", formatTokens(t.input), formatTokens(t.output), formatTokens(t.cacheRead), formatTokens(t.cacheWrite)),
+		].join('\n');
+		cost.setAttribute('aria-label', costLine);
+		const ctx = usage.context;
+		if (ctx) {
+			const context = append(this.usage, $('span.hydra-usage-context'));
+			const meter = append(context, $('span.hydra-usage-meter'));
+			const fill = append(meter, $('span.hydra-usage-fill'));
+			const used = ctx.tokens ?? 0;
+			const share = Math.min(1, used / ctx.window);
+			fill.style.width = `${Math.round(share * 100)}%`;
+			context.classList.toggle('full', share >= 0.8);
+			append(context, $('span.hydra-usage-label')).textContent = `${ctx.tokens === null ? '?' : formatTokens(used)} / ${formatTokens(ctx.window)}`;
+			context.title = ctx.tokens === null
+				? localize('hydra.usageContextAfterCompaction', "The context size is known again after the next reply ({0} window)", formatTokens(ctx.window))
+				: localize('hydra.usageContextTitle', "Context: {0} of {1} tokens ({2}%)", used.toLocaleString(), ctx.window.toLocaleString(), percent(used, ctx.window));
+			context.setAttribute('aria-label', context.title);
 		}
 	}
 

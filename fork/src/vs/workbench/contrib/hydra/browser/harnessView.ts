@@ -35,6 +35,7 @@ import { IViewDescriptorService } from '../../../common/views.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { shortTitle } from './agentTabs.js';
 import { IHydraAgents } from './hydraAgents.js';
+import { formatTokens, percent } from './usageFormat.js';
 
 /** Scheme of the read-only documents the Harness view opens (system prompt, last request). */
 export const HARNESS_SCHEME = 'hydra-harness';
@@ -595,18 +596,4 @@ export class HarnessViewPane extends ViewPane {
 		}
 		return lines.join('\n');
 	}
-}
-
-/** A token count in a few characters: 840, 1.2k, 18k. */
-function formatTokens(tokens: number): string {
-	if (tokens < 1000) {
-		return String(tokens);
-	}
-	return tokens < 10_000 ? `${(tokens / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${Math.round(tokens / 1000)}k`;
-}
-
-/** `part` as a percentage of `whole`, with one decimal below 10%. */
-function percent(part: number, whole: number): string {
-	const p = (part / whole) * 100;
-	return p < 10 ? p.toFixed(1) : String(Math.round(p));
 }

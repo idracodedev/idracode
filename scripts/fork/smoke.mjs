@@ -90,6 +90,13 @@ try {
 	await page.waitForFunction(() => /demo|hydra-pi-host|describes|couldn't read/i.test(document.querySelector('.hydra-agent .hydra-prose')?.textContent ?? '') || !!document.querySelector('.hydra-agent .hydra-error'), undefined, { timeout: 60_000 });
 	await page.waitForTimeout(1500);
 	await page.screenshot({ path: join(out, `agent-after-send-${slug}.png`) });
+	// The bar above the chat shows the model, the mode, the cost and how full the context is.
+	await page.waitForFunction(() => /^\$[\d.]+$/.test(document.querySelector('.hydra-agent .hydra-agent-bar .hydra-usage-cost')?.textContent ?? '') && /^[\d.]+[kM]? \/ [\d.]+[kM]?$/.test(document.querySelector('.hydra-agent .hydra-agent-bar .hydra-usage-label')?.textContent ?? ''), undefined, { timeout: 10_000 })
+		.catch(async () => { throw new Error('Agent bar usage: ' + await page.$eval('.hydra-agent .hydra-agent-bar', e => e.textContent).catch(() => 'no bar')); });
+	for (const control of ['.hydra-model', '.hydra-mode']) {
+		if (!await page.$(`.hydra-agent .hydra-agent-bar ${control}`)) { throw new Error(control + ' is not in the bar above the chat'); }
+	}
+	console.log('AGENT BAR:', await page.$eval('.hydra-agent .hydra-agent-bar', e => e.innerText.replace(/\s+/g, ' ')));
 
 	const transcript = await page.$eval('.hydra-agent .hydra-transcript', el => el.innerText);
 	console.log('TRANSCRIPT:\n' + transcript);
