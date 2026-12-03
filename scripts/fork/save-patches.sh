@@ -16,3 +16,4 @@ save 0001-product          product.json
 save 0002-pi-host-dependency package.json
 save 0003-workbench-entry  src/vs/workbench/workbench.desktop.main.ts build/next/index.ts
 save 0004-default-theme    src/vs/workbench/services/themes/common/workbenchThemeService.ts extensions/theme-defaults/package.json extensions/theme-defaults/package.nls.json
+save 0008-workspace-watcher-leak src/vs/workbench/contrib/files/browser/workspaceWatcher.ts

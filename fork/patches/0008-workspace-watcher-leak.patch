@@ -1,0 +1,15 @@
+diff --git a/src/vs/workbench/contrib/files/browser/workspaceWatcher.ts b/src/vs/workbench/contrib/files/browser/workspaceWatcher.ts
+index 50ff1ee2..a5e81fef 100644
+--- a/src/vs/workbench/contrib/files/browser/workspaceWatcher.ts
++++ b/src/vs/workbench/contrib/files/browser/workspaceWatcher.ts
+@@ -132,6 +132,10 @@ export class WorkspaceWatcher extends Disposable {
+ 
+ 	private watchWorkspace(workspace: IWorkspaceFolder): void {
+ 
++		// A folder can be watched already: switching the workspace in place fires
++		// the workbench state change (refresh) before the folder change (add).
++		this.unwatchWorkspace(workspace);
++
+ 		// Compute the watcher exclude rules from configuration
+ 		const excludes: string[] = [];
+ 		const config = this.configurationService.getValue<IFilesConfiguration>({ resource: workspace.uri });
