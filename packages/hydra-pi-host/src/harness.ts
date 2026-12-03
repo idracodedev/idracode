@@ -1,6 +1,9 @@
 import { join } from "node:path";
-import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { HarnessInfo, HarnessItem, ModelRef, ProviderRequestInfo } from "./protocol.js";
+import type { AgentSession, ExtensionAPI, SettingsManager } from "@earendil-works/pi-coding-agent";
+import type { DefaultsScope, HarnessInfo, HarnessItem, ModelRef, ProviderRequestInfo } from "./protocol.js";
+
+/** pi's built-in tools when no `defaultTools` setting names others. */
+const PI_DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
 
 /** Strings in an inspected request longer than this are cut (images, huge tool results). */
 const MAX_STRING = 200_000;
@@ -67,9 +70,108 @@ export function describeHarness(session: AgentSession, agentDir: string, hasRequ
 			...extensions.errors.map((e) => `${extensionName(e.path)}: ${e.error}`),
 			...[...skills.diagnostics, ...prompts.diagnostics].map((d) => diagnosticText(d)),
 		],
+		defaultTools: {
+			user: toolList(session.settingsManager.getGlobalSettings().defaultTools),
+			project: toolList(session.settingsManager.getProjectSettings().defaultTools),
+		},
 		hasRequest,
 		busy: session.isStreaming,
 	};
+}
+
+/** A `defaultTools` setting as a list, or undefined when it is not set. */
+function toolList(value: unknown): string[] | undefined {
+	return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : undefined;
+}
+
+const isModifier = (entry: string) => entry.startsWith("+") || entry.startsWith("-");
+
+/**
+ * Applies a `defaultTools` list to `base`, like pi: plain names replace the
+ * list, then `+name` adds and `-name` removes a tool, in order.
+ */
+export function applyToolList(base: readonly string[], entries: readonly string[]): string[] {
+	const plain = entries.filter((e) => !isModifier(e));
+	const result = plain.length > 0 ? [...plain] : [...base];
+	for (const entry of entries.filter(isModifier)) {
+		const name = entry.slice(1);
+		const at = result.indexOf(name);
+		if (entry[0] === "+" && at < 0) result.push(name);
+		if (entry[0] === "-" && at >= 0) result.splice(at, 1);
+	}
+	return result;
+}
+
+/**
+ * The `defaultTools` list for `scope` that gives the tools switched on now:
+ * `+name` for each tool that would be off without it, `-name` for each that
+ * would be on. Built-in tools start from pi's defaults, extension tools start
+ * switched on; the project scope starts from the user's list.
+ */
+export function defaultToolsFor(
+	tools: readonly { name: string; active: boolean; builtin: boolean }[],
+	scope: DefaultsScope,
+	userList: readonly string[] | undefined,
+): string[] {
+	const below = scope === "project" && userList ? userList : [];
+	const builtinOn = new Set(applyToolList(PI_DEFAULT_TOOLS, below));
+	const removed = new Set(below.filter((e) => e.startsWith("-")).map((e) => e.slice(1)));
+	const list: string[] = [];
+	for (const tool of tools) {
+		const on = tool.builtin ? builtinOn.has(tool.name) : !removed.has(tool.name);
+		if (tool.active !== on) list.push(`${tool.active ? "+" : "-"}${tool.name}`);
+	}
+	return list;
+}
+
+/** Writes the tools switched on now to the user's or project's `defaultTools` setting. */
+export async function saveDefaultTools(session: AgentSession, scope: DefaultsScope): Promise<void> {
+	const settings = session.settingsManager;
+	const active = new Set(session.getActiveToolNames());
+	const tools = session.getAllTools().map((t) => ({ name: t.name, active: active.has(t.name), builtin: sourceOf(t.sourceInfo) === "builtin" }));
+	const list = defaultToolsFor(tools, scope, toolList(settings.getGlobalSettings().defaultTools));
+	writeSetting(settings, scope === "user" ? "global" : "project", "defaultTools", list.length > 0 ? list : undefined);
+	await settings.reload();
+}
+
+/**
+ * Applies the `defaultTools` setting to extension tools of a new agent. pi
+ * applies it to built-in tools only; extension tools start switched on.
+ */
+export function applyExtensionDefaults(session: AgentSession): void {
+	const settings = session.settingsManager;
+	const entries = [toolList(settings.getGlobalSettings().defaultTools), toolList(settings.getProjectSettings().defaultTools)]
+		.flatMap((l) => l ?? [])
+		.filter(isModifier);
+	if (entries.length === 0) return;
+	const extensionTools = session
+		.getAllTools()
+		.filter((t) => sourceOf(t.sourceInfo) !== "builtin")
+		.map((t) => t.name);
+	const builtin = session.getActiveToolNames().filter((n) => !extensionTools.includes(n));
+	const activeExtensions = extensionTools.filter((n) => session.getActiveToolNames().includes(n));
+	const wanted = applyToolList(activeExtensions, entries).filter((n) => extensionTools.includes(n));
+	if (wanted.length !== activeExtensions.length || wanted.some((n) => !activeExtensions.includes(n))) {
+		session.setActiveToolsByName([...builtin, ...wanted]);
+	}
+}
+
+/**
+ * Sets one key of the user's (`global`) or project's settings file, keeping
+ * the rest of it; `undefined` removes the key. Goes through pi's settings
+ * storage, which locks the file while it writes.
+ */
+function writeSetting(settings: SettingsManager, scope: "global" | "project", key: string, value: unknown): void {
+	const storage = (settings as unknown as { storage?: { withLock(scope: string, fn: (current: string | undefined) => string | undefined): void } }).storage;
+	if (!storage) throw new Error("This pi version keeps its settings where Idra cannot write them.");
+	storage.withLock(scope, (current) => {
+		const text = current?.replace(/^\uFEFF/, "").trim();
+		const json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+		if (typeof json !== "object" || json === null || Array.isArray(json)) throw new Error("The settings file does not hold a JSON object.");
+		if (value === undefined) delete json[key];
+		else json[key] = value;
+		return `${JSON.stringify(json, null, 2)}\n`;
+	});
 }
 
 /**

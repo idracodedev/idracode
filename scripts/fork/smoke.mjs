@@ -1,7 +1,7 @@
 // Smoke test: launch the dev build under Playwright, open the agent panel, send a message, screenshot.
 //   node scripts/fork/smoke.mjs [vscodeDir] [outDir] [theme]
 import { createRequire } from 'node:module';
-import { mkdtempSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -724,10 +724,42 @@ try {
 	const toolsAfter = await harnessTools();
 	if (!toolsAfter.some(t => t.name === 'bash' && !t.on)) { throw new Error('Reload switched bash back on: ' + JSON.stringify(toolsAfter)); }
 	if (!/say harness ok/.test(await page.$eval('.hydra-agent .hydra-transcript', el => el.textContent ?? ''))) { throw new Error('Reloading the harness lost the chat'); }
+	// Save as Default writes the switches to the user's defaultTools (the smoke test's own agent dir).
+	const userSettings = join(agentDir, 'settings.json');
+	const defaultTools = () => { try { return JSON.parse(readFileSync(userSettings, 'utf8')).defaultTools; } catch { return undefined; } };
+	const pickInQuickInput = async (text) => {
+		await page.waitForSelector('.quick-input-widget input', { state: 'visible' });
+		await page.keyboard.type(text);
+		await page.waitForTimeout(300);
+		await page.keyboard.press('Enter');
+	};
+	const harnessRow = (name) => page.locator('.hydra-harness .hydra-harness-row').filter({ has: page.locator('.hydra-harness-name', { hasText: name }) });
+	await harnessRow('Save as Default…').click();
+	await pickInQuickInput('For Me');
+	for (let i = 0; i < 25 && !defaultTools(); i++) { await page.waitForTimeout(200); }
+	if (!defaultTools()?.includes('-bash')) { throw new Error('Save as Default wrote: ' + JSON.stringify(defaultTools())); }
+	await page.waitForFunction(() => /defaults: user/.test(document.querySelector('.hydra-harness')?.textContent ?? ''), undefined, { timeout: 5_000 });
 	await bashRow.locator('input').click();
 	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-harness .hydra-harness-row.tool')].some(r => r.querySelector('.hydra-harness-name')?.textContent === 'bash' && !r.classList.contains('inactive')), undefined, { timeout: 5_000 });
+	// Saving pi's usual tools again removes the setting.
+	await harnessRow('Save as Default…').click();
+	await pickInQuickInput('For Me');
+	for (let i = 0; i < 25 && defaultTools(); i++) { await page.waitForTimeout(200); }
+	if (defaultTools()) { throw new Error('Saving the usual tools left defaultTools: ' + JSON.stringify(defaultTools())); }
+	// Edit Default Instructions creates the user's AGENTS.md and opens it.
+	const userAgentsMd = join(agentDir, 'AGENTS.md');
+	await harnessRow('Edit Default Instructions…').click();
+	await page.waitForSelector('.quick-input-widget input', { state: 'visible' });
+	const choices = await page.$$eval('.quick-input-widget .quick-input-list .monaco-list-row', rows => rows.map(r => r.textContent ?? ''));
+	if (choices.length < 2 || !choices.some(c => c.includes('Not created yet'))) { throw new Error('Default instruction files: ' + JSON.stringify(choices)); }
+	await page.keyboard.press('Enter');
+	for (let i = 0; i < 25 && !existsSync(userAgentsMd); i++) { await page.waitForTimeout(200); }
+	if (!existsSync(userAgentsMd)) { throw new Error('Edit Default Instructions created no ' + userAgentsMd); }
+	await page.waitForFunction(() => document.querySelector('.editor-group-container.active .tab.active')?.textContent?.includes('AGENTS.md'), undefined, { timeout: 5_000 });
+	await page.screenshot({ path: join(out, `harness-defaults-${slug}.png`) });
+	rmSync(userAgentsMd);
 	await runCommand('View: Close All Editors');
-	console.log('HARNESS: tools listed with sources, bash switched off and kept over a reload, last request inspected OK |', toolsBefore.map(t => `${t.name}:${t.source}`).join(' '));
+	console.log('HARNESS: tools listed with sources, bash switched off and kept over a reload, saved as and cleared from user defaults, user AGENTS.md created, last request inspected OK |', toolsBefore.map(t => `${t.name}:${t.source}`).join(' '));
 
 	// Checkpoints are saved, so a reopened session can still restore.
 	const checkpointDir = join(userData, 'User', 'globalStorage', 'hydra-checkpoints');

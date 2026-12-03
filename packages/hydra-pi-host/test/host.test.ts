@@ -436,6 +436,56 @@ describe("PiHost", () => {
 		expect(reloaded.tools.find((t) => t.name === "lookup")?.active).toBe(true);
 	});
 
+	it("saves the tools switched on as user or project defaults", async () => {
+		await withExtensions(["read", "bash", "lookup"], packageTools);
+		type H = import("../src/protocol.js").HarnessInfo;
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		const all = (await call<H>({ method: "harness", params: { sessionId: s.sessionId } })).tools.map((t) => t.name);
+		const on = (names: string[]) => all.filter((n) => names.includes(n) || !["bash", "lookup"].includes(n));
+
+		await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: on(["bash"]) } });
+		const user = await call<H>({ method: "saveDefaultTools", params: { sessionId: s.sessionId, scope: "user" } });
+		expect(user.defaultTools.user).toContain("-lookup");
+		expect(user.defaultTools.user).not.toContain("-bash");
+		expect(user.defaultTools.project).toBeUndefined();
+		expect(eventsFor(s.sessionId)).toContainEqual({ type: "harnessChanged" });
+
+		// The project's list only says how it differs from the user's.
+		await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: on(["lookup"]) } });
+		const project = await call<H>({ method: "saveDefaultTools", params: { sessionId: s.sessionId, scope: "project" } });
+		expect(project.defaultTools.project).toEqual(["-bash", "+lookup"]);
+
+		// A new agent starts with them, extension tools included.
+		const next = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		const tools = (await call<H>({ method: "harness", params: { sessionId: next.sessionId } })).tools;
+		expect(tools.find((t) => t.name === "lookup")?.active).toBe(true);
+		await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: on(["bash", "lookup"]) } });
+		await call<H>({ method: "saveDefaultTools", params: { sessionId: s.sessionId, scope: "project" } });
+		await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: on([]) } });
+		const cleared = await call<H>({ method: "saveDefaultTools", params: { sessionId: s.sessionId, scope: "user" } });
+		expect(cleared.defaultTools.user).toEqual(["-bash", "-lookup"]);
+		const third = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		const thirdTools = (await call<H>({ method: "harness", params: { sessionId: third.sessionId } })).tools;
+		// The project's +lookup wins over the user's -lookup.
+		expect(thirdTools.find((t) => t.name === "lookup")?.active).toBe(true);
+	});
+
+	it("computes the smallest defaultTools list", async () => {
+		const { defaultToolsFor, applyToolList } = await import("../src/harness.js");
+		const tools = [
+			{ name: "read", active: true, builtin: true },
+			{ name: "bash", active: false, builtin: true },
+			{ name: "grep", active: true, builtin: true },
+			{ name: "lookup", active: false, builtin: false },
+			{ name: "web", active: true, builtin: false },
+		];
+		expect(defaultToolsFor(tools, "user", undefined)).toEqual(["-bash", "+grep", "-lookup"]);
+		expect(defaultToolsFor(tools, "project", ["read", "grep", "-web"])).toEqual(["-lookup", "+web"]);
+		expect(defaultToolsFor(tools, "project", ["-bash", "+grep", "-lookup"])).toEqual([]);
+		expect(applyToolList(["read", "bash"], ["-bash", "+grep"])).toEqual(["read", "grep"]);
+		expect(applyToolList(["read", "bash"], ["ls", "+grep"])).toEqual(["ls", "grep"]);
+	});
+
 	it("records request bodies with huge strings cut", async () => {
 		const { requestInfo } = await import("../src/harness.js");
 		const info = requestInfo({ system: "x".repeat(250_000), n: 1 }, { provider: "p", id: "m" }, new Date(0));

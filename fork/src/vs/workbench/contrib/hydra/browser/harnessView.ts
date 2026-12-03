@@ -8,7 +8,7 @@ import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
-import { basename, join } from '../../../../base/common/path.js';
+import { basename, dirname, join } from '../../../../base/common/path.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { ILanguageService } from '../../../../editor/common/languages/language.js';
@@ -21,12 +21,13 @@ import { IContextKeyService } from '../../../../platform/contextkey/common/conte
 import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
-import { HarnessInfo, HarnessItem, HarnessTool, IPiHostService } from '../../../../platform/hydra/common/piHost.js';
+import { DefaultsScope, HarnessInfo, HarnessItem, HarnessTool, IPiHostService } from '../../../../platform/hydra/common/piHost.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
-import { INotificationService } from '../../../../platform/notification/common/notification.js';
+import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
+import { IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../platform/quickinput/common/quickInput.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
 import { IViewPaneOptions, ViewPane } from '../../../browser/parts/views/viewPane.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
@@ -158,6 +159,22 @@ export class HarnessDocuments extends Disposable implements IWorkbenchContributi
 
 registerWorkbenchContribution2(HarnessDocuments.ID, HarnessDocuments, WorkbenchPhase.BlockRestore);
 
+interface DefaultFile {
+	scope: DefaultsScope;
+	path: string;
+	hint: string;
+	template: string;
+}
+
+interface DefaultFilePick extends IQuickPickItem {
+	file: DefaultFile;
+	exists: boolean;
+}
+
+const SYSTEM_TEMPLATE = () => localize('hydra.systemMdTemplate', "You are a coding agent. This file replaces pi's default system prompt, so say everything the agent needs: who it is, how it works and how it uses its tools.\n");
+const APPEND_TEMPLATE = () => localize('hydra.appendSystemMdTemplate', "Additional instructions, added to the end of the system prompt.\n");
+const AGENTS_TEMPLATE = () => localize('hydra.agentsMdTemplate', "# Agent instructions\n\nWhat every agent should know: how to build and test, conventions, things to avoid.\n");
+
 type SectionId = 'system' | 'context' | 'tools' | 'extensions' | 'skills' | 'prompts' | 'settings' | 'problems';
 
 /**
@@ -194,6 +211,7 @@ export class HarnessViewPane extends ViewPane {
 		@IFileService private readonly fileService: IFileService,
 		@ILabelService private readonly labelService: ILabelService,
 		@INotificationService private readonly notificationService: INotificationService,
+		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super(options, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
 	}
@@ -253,6 +271,7 @@ export class HarnessViewPane extends ViewPane {
 			for (const file of h.systemPromptFiles) {
 				this.fileRow(system, file, h);
 			}
+			this.row(system, Codicon.edit, localize('hydra.harnessEditPromptDefaults', "Edit Default Prompt…"), localize('hydra.harnessPromptDefaultsHint', "SYSTEM.md, APPEND_SYSTEM.md"), () => this.editDefaultFiles(h, 'system'));
 		}
 
 		// Context files
@@ -261,9 +280,7 @@ export class HarnessViewPane extends ViewPane {
 			for (const file of h.contextFiles) {
 				this.fileRow(context, file, h);
 			}
-			if (h.contextFiles.length === 0) {
-				this.row(context, Codicon.add, localize('hydra.harnessCreateAgentsMd', "Create AGENTS.md"), localize('hydra.harnessAgentsMdHint', "instructions for every agent here"), () => this.createAgentsMd(h));
-			}
+			this.row(context, Codicon.edit, localize('hydra.harnessEditContextDefaults', "Edit Default Instructions…"), localize('hydra.harnessAgentsMdHint', "AGENTS.md for you or this project"), () => this.editDefaultFiles(h, 'context'));
 		}
 
 		// Tools
@@ -273,6 +290,9 @@ export class HarnessViewPane extends ViewPane {
 			for (const tool of h.tools) {
 				this.toolRow(tools, tool);
 			}
+			const saved = [h.defaultTools.user && localize('hydra.harnessDefaultsUser', "user"), h.defaultTools.project && localize('hydra.harnessDefaultsProject', "project")].filter(Boolean).join(', ');
+			const save = this.row(tools, Codicon.save, localize('hydra.harnessSaveTools', "Save as Default…"), saved ? localize('hydra.harnessToolDefaults', "defaults: {0}", saved) : localize('hydra.harnessToolDefaultsNone', "for new agents"), () => this.saveDefaultTools(h));
+			save.title = this.toolDefaultsTitle(h);
 		}
 
 		this.itemSection('extensions', localize('hydra.harnessExtensions', "Extensions"), h.extensions, Codicon.extensions, h);
@@ -356,6 +376,21 @@ export class HarnessViewPane extends ViewPane {
 	private fileRow(list: HTMLElement, path: string, h: HarnessInfo): void {
 		const row = this.row(list, Codicon.file, basename(path), this.where(path, h), () => this.openFile(path));
 		row.title = path;
+		const origin = this.origin(path, h);
+		if (origin) {
+			append(row, $('span.hydra-harness-source')).textContent = origin;
+		}
+	}
+
+	/** Whose file `path` is: the user's (`~/.pi/agent`), the project's, or a folder's above it. */
+	private origin(path: string, h: HarnessInfo): string {
+		if (path.startsWith(h.agentDir + '/')) {
+			return localize('hydra.harnessOriginUser', "user");
+		}
+		if (path.startsWith(h.cwd + '/')) {
+			return localize('hydra.harnessOriginProject', "project");
+		}
+		return h.cwd.startsWith(dirname(path) + '/') ? localize('hydra.harnessOriginParent', "parent folder") : '';
 	}
 
 	private toolRow(list: HTMLElement, tool: HarnessTool): void {
@@ -431,12 +466,97 @@ export class HarnessViewPane extends ViewPane {
 		await this.editorService.openEditor({ resource: uri, options: { pinned: true } });
 	}
 
-	private async createAgentsMd(h: HarnessInfo): Promise<void> {
-		const uri = URI.file(join(h.cwd, 'AGENTS.md'));
-		if (!(await this.fileService.exists(uri))) {
-			await this.fileService.writeFile(uri, VSBuffer.fromString(localize('hydra.agentsMdTemplate', "# Agent instructions\n\nWhat every agent working in this project should know: how to build and test, conventions, things to avoid.\n")));
+	/** The files that set the default prompt or instructions, for the user and for the project. */
+	private defaultFiles(h: HarnessInfo, kind: 'system' | 'context'): DefaultFile[] {
+		const projectPi = join(h.cwd, '.pi');
+		if (kind === 'system') {
+			const replace = localize('hydra.systemMdHint', "Replaces pi's default system prompt");
+			const add = localize('hydra.appendSystemMdHint', "Added to the end of the system prompt");
+			return [
+				{ scope: 'user', path: join(h.agentDir, 'SYSTEM.md'), hint: replace, template: SYSTEM_TEMPLATE() },
+				{ scope: 'user', path: join(h.agentDir, 'APPEND_SYSTEM.md'), hint: add, template: APPEND_TEMPLATE() },
+				{ scope: 'project', path: join(projectPi, 'SYSTEM.md'), hint: replace, template: SYSTEM_TEMPLATE() },
+				{ scope: 'project', path: join(projectPi, 'APPEND_SYSTEM.md'), hint: add, template: APPEND_TEMPLATE() },
+			];
+		}
+		// An instructions file pi already reads (CLAUDE.md, say) is edited rather than adding AGENTS.md beside it.
+		const inDir = (dir: string) => h.contextFiles.find(f => dirname(f) === dir) ?? join(dir, 'AGENTS.md');
+		return [
+			{ scope: 'user', path: inDir(h.agentDir), hint: localize('hydra.userAgentsMdHint', "Instructions for every agent, in every project"), template: AGENTS_TEMPLATE() },
+			{ scope: 'project', path: inDir(h.cwd), hint: localize('hydra.projectAgentsMdHint', "Instructions for every agent in this project"), template: AGENTS_TEMPLATE() },
+		];
+	}
+
+	/** Pick a user or project prompt/instructions file; open it, creating it first if needed. */
+	private async editDefaultFiles(h: HarnessInfo, kind: 'system' | 'context'): Promise<void> {
+		const files = this.defaultFiles(h, kind);
+		const exists = await Promise.all(files.map(f => this.fileService.exists(URI.file(f.path))));
+		const items: (DefaultFilePick | IQuickPickSeparator)[] = [];
+		for (const scope of ['user', 'project'] as const) {
+			items.push({ type: 'separator', label: scope === 'user' ? localize('hydra.defaultsForUser', "For you, in every project") : localize('hydra.defaultsForProject', "For this project") });
+			files.forEach((file, i) => {
+				if (file.scope === scope) {
+					items.push({
+						label: `$(${exists[i] ? 'file' : 'add'}) ${basename(file.path)}`,
+						description: this.where(file.path, h),
+						detail: exists[i] ? file.hint : localize('hydra.defaultFileCreate', "{0}. Not created yet.", file.hint),
+						file,
+						exists: exists[i],
+					});
+				}
+			});
+		}
+		const picked = await this.quickInputService.pick(items, {
+			placeHolder: kind === 'system'
+				? localize('hydra.pickPromptFile', "Which system prompt file to edit")
+				: localize('hydra.pickContextFile', "Which instructions file to edit"),
+		});
+		if (!picked) {
+			return;
+		}
+		const uri = URI.file(picked.file.path);
+		if (!picked.exists) {
+			await this.fileService.writeFile(uri, VSBuffer.fromString(picked.file.template));
 		}
 		await this.editorService.openEditor({ resource: uri, options: { pinned: true } });
-		this.notificationService.info(localize('hydra.agentsMdReload', "Agents read AGENTS.md when they start. Reload the harness to give it to this agent now."));
+		this.notificationService.prompt(Severity.Info, localize('hydra.defaultFileReload', "Agents read {0} when they start. Reload the harness to give it to this agent now.", basename(picked.file.path)), [{
+			label: localize('hydra.reloadHarness', "Reload Harness"),
+			run: () => reloadHarness(this.hydraAgents, this.piHost, this.notificationService),
+		}]);
+	}
+
+	/** Save the tools switched on now as the user's or the project's default for new agents. */
+	private async saveDefaultTools(h: HarnessInfo): Promise<void> {
+		const now = (list: string[] | undefined) => list ? localize('hydra.saveToolsNow', "Now: {0}", list.join(' ')) : undefined;
+		const items: (IQuickPickItem & { scope: DefaultsScope })[] = [
+			{ scope: 'user', label: localize('hydra.saveToolsUser', "For Me, in Every Project"), description: this.where(h.settingsFiles.user, h), detail: now(h.defaultTools.user) },
+			{ scope: 'project', label: localize('hydra.saveToolsProject', "For This Project"), description: this.where(h.settingsFiles.project, h), detail: now(h.defaultTools.project) },
+		];
+		const picked = await this.quickInputService.pick(items, { placeHolder: localize('hydra.saveToolsPick', "New agents start with the tools switched on now. Save for:") });
+		if (!picked) {
+			return;
+		}
+		try {
+			this.harness = await this.piHost.call('saveDefaultTools', { sessionId: h.sessionId, scope: picked.scope });
+			this.renderTree();
+			const list = this.harness.defaultTools[picked.scope];
+			const file = this.where(picked.scope === 'user' ? h.settingsFiles.user : h.settingsFiles.project, h);
+			this.notificationService.info(list
+				? localize('hydra.savedTools', "Saved \"defaultTools\": {0} in {1}. New agents start with these tools.", list.join(' '), file)
+				: localize('hydra.savedToolsNone', "These are the tools agents start with anyway, so {0} no longer sets defaultTools.", file));
+		} catch (err) {
+			this.notificationService.error(localize('hydra.saveToolsFailed', "Could not save the default tools: {0}", (err as Error).message));
+		}
+	}
+
+	private toolDefaultsTitle(h: HarnessInfo): string {
+		const lines = [localize('hydra.saveToolsTitle', "Save the tools switched on now as the tools new agents start with.")];
+		if (h.defaultTools.user) {
+			lines.push(localize('hydra.toolDefaultsUser', "User defaultTools: {0}", h.defaultTools.user.join(' ')));
+		}
+		if (h.defaultTools.project) {
+			lines.push(localize('hydra.toolDefaultsProject', "Project defaultTools: {0}", h.defaultTools.project.join(' ')));
+		}
+		return lines.join('\n');
 	}
 }

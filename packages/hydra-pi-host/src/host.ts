@@ -12,7 +12,7 @@ import type { ChildCallReply, ChildCallRequest, ChildResultNotice } from "./chil
 import { ChildGateServer } from "./childGateHost.js";
 import { enableFaux, FAUX_PROVIDER, type FauxHandle, isFauxEnabled, registerFauxTools } from "./faux.js";
 import { completeFim, supportsFim } from "./fim.js";
-import { describeHarness, recordRequests, requestInfo } from "./harness.js";
+import { applyExtensionDefaults, describeHarness, recordRequests, requestInfo, saveDefaultTools } from "./harness.js";
 import { createUIContext, type UiQuestion } from "./ui.js";
 import {
 	describeToolCall,
@@ -247,6 +247,12 @@ export class PiHost {
 				await session.reload();
 				const disabled = this.disabledTools.get(session.sessionId);
 				if (disabled?.size) session.setActiveToolsByName(session.getActiveToolNames().filter((n) => !disabled.has(n)));
+				this.send({ event: "session", sessionId: session.sessionId, data: { type: "harnessChanged" } });
+				return describeHarness(session, this.agentDir, this.lastRequests.has(session.sessionId));
+			}
+			case "saveDefaultTools": {
+				const session = this.get(request.params.sessionId);
+				await saveDefaultTools(session, request.params.scope);
 				this.send({ event: "session", sessionId: session.sessionId, data: { type: "harnessChanged" } });
 				return describeHarness(session, this.agentDir, this.lastRequests.has(session.sessionId));
 			}
@@ -509,6 +515,8 @@ export class PiHost {
 		const sessionManager =
 			params.persist === false ? SessionManager.inMemory(cwd) : SessionManager.create(cwd, this.sessionDir(cwd));
 		const session = await this.startSession(cwd, sessionManager, model);
+		// A new agent starts with the default tools; an opened one keeps its own.
+		applyExtensionDefaults(session);
 		return { ...this.sessionInfo(session), ...(notice ? { notice } : {}) };
 	}
 

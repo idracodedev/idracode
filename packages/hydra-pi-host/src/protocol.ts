@@ -213,6 +213,9 @@ export interface HarnessTool extends HarnessItem {
 	active: boolean;
 }
 
+/** Whose defaults: the user's (`~/.pi/agent`) or the project's (`.pi`). */
+export type DefaultsScope = "user" | "project";
+
 /** Everything that decides how one agent behaves (see `harness`). */
 export interface HarnessInfo {
 	sessionId: string;
@@ -232,6 +235,8 @@ export interface HarnessInfo {
 	settingsFiles: { user: string; project: string; models: string };
 	/** Extensions that failed to load and resources pi skipped. */
 	problems: string[];
+	/** The `defaultTools` setting of the user's and the project's settings; undefined when unset. */
+	defaultTools: { user?: string[]; project?: string[] };
 	/** Whether a request was sent yet (see `lastRequest`). */
 	hasRequest: boolean;
 	busy: boolean;
@@ -362,6 +367,8 @@ export type HostRequest =
 	 * /reload), keeping the conversation. Fails while the agent is working.
 	 */
 	| { id: number; method: "reloadHarness"; params: { sessionId: string } }
+	/** Saves the tools switched on now as the user's or project's `defaultTools`. */
+	| { id: number; method: "saveDefaultTools"; params: { sessionId: string; scope: DefaultsScope } }
 	/** The request body of the agent's last model call, if it made one. */
 	| { id: number; method: "lastRequest"; params: { sessionId: string } };
 
@@ -409,6 +416,7 @@ export interface HostResults {
 	harness: HarnessInfo;
 	setTools: HarnessInfo;
 	reloadHarness: HarnessInfo;
+	saveDefaultTools: HarnessInfo;
 	lastRequest: { request?: ProviderRequestInfo };
 }
 
