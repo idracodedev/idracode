@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Refresh the OpenCode model snapshot before a push, so the build ships current
+# model ids (the app itself never fetches them). If it changed, stop the push
+# so the update can be committed. A network failure only warns.
+# Installed by scripts/fork/bootstrap.sh (git config core.hooksPath scripts/git-hooks).
+set -u
+ROOT="$(git rev-parse --show-toplevel)"
+SNAPSHOT="packages/hydra-pi-host/src/opencodeModels.generated.ts"
+
+if ! node "$ROOT/packages/hydra-pi-host/scripts/refresh-opencode-models.mjs" >/dev/null; then
+	echo "pre-push: could not refresh the OpenCode model snapshot (offline?); pushing the current one." >&2
+	exit 0
+fi
+if ! git -C "$ROOT" diff --quiet -- "$SNAPSHOT"; then
+	echo "pre-push: OpenCode's model list changed and $SNAPSHOT was updated." >&2
+	echo "          Commit it, then push again." >&2
+	exit 1
+fi

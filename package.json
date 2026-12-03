@@ -1,0 +1,15 @@
+{
+  "name": "hydra-code",
+  "private": true,
+  "packageManager": "pnpm@10.2.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "fork:bootstrap": "bash scripts/fork/bootstrap.sh",
+    "fork:sync": "bash scripts/fork/sync.sh",
+    "fork:save-patches": "bash scripts/fork/save-patches.sh",
+    "fork:themes": "node scripts/fork/gen-themes.mjs",
+    "fork:smoke": "node scripts/fork/smoke.mjs vscode .smoke",
+    "models:refresh": "pnpm --filter hydra-pi-host models:refresh"
+  }
+}

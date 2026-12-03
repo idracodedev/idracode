@@ -1,0 +1,967 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Hydra Code contributors. Licensed under the MIT License.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Agent prose reads like prose (serif); tool steps read like code (mono). The
+   accent is reserved for "the agent did this" / "the agent needs you". */
+
+.hydra-agent {
+	--hydra-serif: 'Newsreader', 'Iowan Old Style', Charter, Georgia, serif;
+	--hydra-mono: var(--vscode-editor-font-family, 'IBM Plex Mono', ui-monospace, monospace);
+	--hydra-accent: var(--vscode-progressBar-background);
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	color: var(--vscode-foreground);
+}
+
+.hydra-agent .hydra-transcript {
+	flex: 1;
+	overflow-y: auto;
+	padding: 14px 16px 8px;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+/* Empty state */
+.hydra-agent .hydra-empty {
+	padding: 8px 0;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-empty-title {
+	font-family: var(--hydra-serif);
+	font-size: 20px;
+	font-weight: 500;
+	margin: 0 0 6px;
+	color: var(--vscode-editor-foreground);
+}
+.hydra-agent .hydra-empty p {
+	margin: 0 0 10px;
+	line-height: 1.5;
+}
+
+/* User turn: a sunk block, not a chat bubble */
+.hydra-agent .hydra-user {
+	margin: 14px 0 10px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--vscode-textCodeBlock-background);
+	color: var(--vscode-editor-foreground);
+	white-space: pre-wrap;
+	line-height: 1.45;
+}
+.hydra-agent .hydra-user:first-child {
+	margin-top: 0;
+}
+.hydra-agent .hydra-user {
+	position: relative;
+}
+/* Restore files to before this message: shown on hover, once the agent changed files after it */
+.hydra-agent .hydra-restore {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	padding: 2px;
+	border: 0;
+	border-radius: 4px;
+	background: var(--vscode-textCodeBlock-background);
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	opacity: 0;
+}
+.hydra-agent .hydra-restore[hidden] {
+	display: none;
+}
+.hydra-agent .hydra-user:hover .hydra-restore,
+.hydra-agent .hydra-restore:focus-visible {
+	opacity: 1;
+}
+.hydra-agent .hydra-restore:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* Agent prose */
+.hydra-agent .hydra-prose {
+	font-family: var(--hydra-serif);
+	font-size: 15px;
+	line-height: 1.55;
+	margin: 8px 0;
+	color: var(--vscode-editor-foreground);
+	overflow-wrap: anywhere;
+}
+
+/* Markdown inside prose: same quiet document as the rest of the panel. Headings
+   stay small (it is a reply, not a page); code switches to mono. */
+.hydra-agent .hydra-prose > :first-child { margin-top: 0; }
+.hydra-agent .hydra-prose > :last-child { margin-bottom: 0; }
+.hydra-agent .hydra-prose p,
+.hydra-agent .hydra-prose ul,
+.hydra-agent .hydra-prose ol,
+.hydra-agent .hydra-prose blockquote,
+.hydra-agent .hydra-prose table {
+	margin: 0 0 10px;
+}
+.hydra-agent .hydra-prose ul,
+.hydra-agent .hydra-prose ol {
+	padding-left: 20px;
+}
+.hydra-agent .hydra-prose li + li { margin-top: 2px; }
+.hydra-agent .hydra-prose li > p { margin: 0; }
+.hydra-agent .hydra-prose h1,
+.hydra-agent .hydra-prose h2,
+.hydra-agent .hydra-prose h3,
+.hydra-agent .hydra-prose h4 {
+	font-family: var(--hydra-serif);
+	font-weight: 600;
+	line-height: 1.3;
+	margin: 16px 0 6px;
+}
+.hydra-agent .hydra-prose h1 { font-size: 18px; }
+.hydra-agent .hydra-prose h2 { font-size: 16px; }
+.hydra-agent .hydra-prose h3,
+.hydra-agent .hydra-prose h4 { font-size: 15px; }
+.hydra-agent .hydra-prose strong { font-weight: 600; }
+.hydra-agent .hydra-prose a {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
+	text-decoration-color: var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+	text-underline-offset: 2px;
+}
+.hydra-agent .hydra-prose a:hover { color: var(--vscode-textLink-activeForeground); }
+.hydra-agent .hydra-prose code {
+	font-family: var(--hydra-mono);
+	font-size: 12px;
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: var(--vscode-textCodeBlock-background);
+}
+/* Fenced code: plain <pre> while a block is still streaming, the editor's
+   tokenized block (div[data-code]) once highlighting lands. Both look the same. */
+.hydra-agent .hydra-prose pre,
+.hydra-agent .hydra-prose div[data-code] {
+	margin: 0 0 10px;
+	font-family: var(--hydra-mono);
+	font-size: 12px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--vscode-textCodeBlock-background);
+	overflow-x: auto;
+	line-height: 1.45;
+}
+.hydra-agent .hydra-prose pre code,
+.hydra-agent .hydra-prose div[data-code] code {
+	padding: 0;
+	background: none;
+}
+.hydra-agent .hydra-prose pre code,
+.hydra-agent .hydra-prose div[data-code],
+.hydra-agent .hydra-prose .monaco-tokenized-source {
+	white-space: pre;
+}
+.hydra-agent .hydra-prose blockquote {
+	padding: 0 0 0 10px;
+	border-left: 2px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-prose table {
+	border-collapse: collapse;
+	font-family: var(--vscode-font-family);
+	font-size: 12px;
+	display: block;
+	overflow-x: auto;
+}
+.hydra-agent .hydra-prose th,
+.hydra-agent .hydra-prose td {
+	padding: 4px 10px 4px 0;
+	border-bottom: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.25));
+	text-align: left;
+}
+.hydra-agent .hydra-prose th { font-weight: 600; }
+.hydra-agent .hydra-prose hr {
+	border: 0;
+	border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.25));
+	margin: 12px 0;
+}
+
+/* Tool steps */
+.hydra-agent .hydra-steps {
+	list-style: none;
+	margin: 6px 0;
+	padding: 0 0 0 10px;
+	border-left: 2px solid var(--hydra-accent);
+	font-family: var(--hydra-mono);
+	font-size: 12px;
+}
+.hydra-agent .hydra-step {
+	display: flex;
+	gap: 8px;
+	padding: 2px 0;
+	min-width: 0;
+}
+.hydra-agent .hydra-step-verb {
+	color: var(--vscode-descriptionForeground);
+	flex: none;
+}
+.hydra-agent .hydra-step-target {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* Paths the agent mentions (inline code in prose, a tool's file) that open the file. */
+.hydra-agent .hydra-file-link {
+	cursor: pointer;
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
+	text-decoration-color: var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+	text-underline-offset: 2px;
+}
+.hydra-agent .hydra-file-link:hover { color: var(--vscode-textLink-activeForeground); text-decoration-color: currentColor; }
+.hydra-agent .hydra-file-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.hydra-agent .hydra-step-state {
+	flex: none;
+	color: var(--vscode-disabledForeground);
+}
+.hydra-agent .hydra-step.auto-allowed .hydra-step-state {
+	color: var(--hydra-accent);
+}
+.hydra-agent .hydra-step.error .hydra-step-state {
+	color: var(--vscode-errorForeground);
+}
+
+.hydra-agent .hydra-notice {
+	margin: 8px 0;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+/* A shell command waiting for Run or Skip */
+.hydra-agent .hydra-approval {
+	margin: 8px 0;
+	min-width: 0;
+	padding: 8px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--vscode-focusBorder);
+	background: var(--vscode-editorWidget-background);
+}
+.hydra-agent .hydra-approval.settled {
+	border-color: var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+	background: none;
+}
+.hydra-agent .hydra-approval-title {
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+.hydra-agent .hydra-approval.settled .hydra-approval-title {
+	display: none;
+}
+.hydra-agent .hydra-approval-command {
+	margin: 0 0 8px;
+	padding: 4px 6px;
+	border-radius: 4px;
+	background: var(--vscode-textCodeBlock-background);
+	font-family: var(--vscode-editor-font-family);
+	font-size: var(--vscode-editor-font-size);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 160px;
+	overflow-y: auto;
+}
+.hydra-agent .hydra-approval-reason {
+	margin: -2px 0 8px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-approval-command::before {
+	content: '$ ';
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-approval[data-tool]:not([data-tool="bash"]):not([data-tool="powershell"]) .hydra-approval-command::before {
+	content: none;
+}
+.hydra-agent .hydra-approval.settled .hydra-approval-command {
+	margin-bottom: 4px;
+	opacity: 0.8;
+}
+.hydra-agent .hydra-approval-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+}
+.hydra-agent .hydra-approval-actions button {
+	font: inherit;
+	color: var(--vscode-foreground);
+	background: var(--vscode-button-secondaryBackground, transparent);
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 4px;
+	padding: 2px 10px;
+	cursor: pointer;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.hydra-agent .hydra-approval-actions button:hover {
+	background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+.hydra-agent .hydra-approval-actions button.primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+.hydra-agent .hydra-approval-actions button.primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+.hydra-agent .hydra-approval-actions button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+.hydra-agent .hydra-approval-outcome {
+	color: var(--vscode-descriptionForeground);
+	font-size: 0.9em;
+}
+
+.hydra-agent .hydra-error {
+	margin: 8px 0;
+	overflow-wrap: anywhere;
+	min-width: 0;
+	padding: 8px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+	color: var(--vscode-errorForeground);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: baseline;
+}
+
+.hydra-agent .hydra-link {
+	all: unset;
+	cursor: pointer;
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.hydra-agent .hydra-link:hover {
+	color: var(--vscode-textLink-activeForeground);
+}
+.hydra-agent .hydra-link:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* Composer */
+/* Files the agent changed, waiting for review */
+.hydra-agent .hydra-changes {
+	flex: none;
+	margin: 0 12px 6px;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-input-border, transparent));
+	border-radius: 8px;
+	font-size: 12px;
+	overflow: hidden;
+}
+.hydra-agent .hydra-changes[hidden] {
+	display: none;
+}
+.hydra-agent .hydra-changes-header {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 4px 3px 2px;
+}
+.hydra-agent .hydra-changes button:where(:not(.codicon)) {
+	font: inherit;
+	color: inherit;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	border-radius: 4px;
+}
+.hydra-agent .hydra-changes-toggle {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 2px 4px;
+	text-align: left;
+}
+.hydra-agent .hydra-changes-action {
+	flex: none;
+	padding: 2px 8px;
+}
+.hydra-agent .hydra-changes-action.primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+.hydra-agent .hydra-changes-action.primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+.hydra-agent .hydra-changes-toggle:hover,
+.hydra-agent .hydra-changes-action:not(.primary):hover,
+.hydra-agent .hydra-change-open:hover,
+.hydra-agent .hydra-change-button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+.hydra-agent .hydra-changes-list {
+	list-style: none;
+	margin: 0;
+	padding: 0 4px 4px;
+	max-height: 168px;
+	overflow-y: auto;
+	border-top: 1px solid var(--vscode-widget-border, transparent);
+}
+.hydra-agent .hydra-change {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding-top: 2px;
+}
+.hydra-agent .hydra-change-open {
+	flex: 1;
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+	padding: 2px 6px;
+	text-align: left;
+}
+.hydra-agent .hydra-change-name {
+	flex: none;
+}
+.hydra-agent .hydra-change-dir {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-change-stats {
+	flex: none;
+	display: inline-flex;
+	gap: 4px;
+	margin-left: auto;
+	font-family: var(--hydra-mono);
+	font-size: 11px;
+}
+.hydra-agent .hydra-change-stats .added {
+	color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-editorGutter-addedBackground));
+}
+.hydra-agent .hydra-change-stats .removed {
+	color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-editorGutter-deletedBackground));
+}
+.hydra-agent .hydra-change-button {
+	flex: none;
+	padding: 3px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	cursor: pointer;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-change-button:hover {
+	color: var(--vscode-foreground);
+}
+
+.hydra-agent .hydra-composer {
+	flex: none;
+	margin: 0 12px 12px;
+	border: 1px solid var(--vscode-input-border, var(--vscode-widget-border));
+	border-radius: 8px;
+	background: var(--vscode-input-background);
+}
+.hydra-agent .hydra-composer:focus-within {
+	border-color: var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-input {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	resize: none;
+	border: 0;
+	outline: 0;
+	padding: 10px 10px 4px;
+	background: transparent;
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	line-height: 1.45;
+}
+/* contenteditable, so: room for three lines, then scroll */
+.hydra-agent div.hydra-input {
+	min-height: calc(3 * 1.45em);
+	max-height: 40vh;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	cursor: text;
+}
+.hydra-agent .hydra-input.empty::before {
+	content: attr(data-placeholder);
+	color: var(--vscode-input-placeholderForeground);
+	pointer-events: none;
+}
+
+/* A code reference: one token, removed with one backspace */
+.hydra-agent .hydra-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	max-width: 100%;
+	vertical-align: baseline;
+	padding: 0 5px;
+	margin: 0 1px;
+	border-radius: 4px;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	font-family: var(--hydra-mono);
+	font-size: 0.9em;
+	line-height: 1.5;
+	white-space: nowrap;
+	user-select: all;
+	cursor: default;
+}
+.hydra-agent .hydra-pill .codicon {
+	font-size: 12px;
+}
+.hydra-agent .hydra-pill-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.hydra-agent .hydra-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 8px 6px 10px;
+	font-size: 11px;
+	color: var(--vscode-disabledForeground);
+}
+.hydra-agent .hydra-hint {
+	flex: 1;
+	white-space: pre;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.hydra-agent .hydra-mode,
+.hydra-agent .hydra-model,
+.hydra-agent .hydra-stop {
+	all: unset;
+	cursor: pointer;
+	padding: 2px 6px;
+	border-radius: 4px;
+	font-family: var(--hydra-mono);
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-model {
+	max-width: 70%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.hydra-agent .hydra-mode {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	white-space: nowrap;
+	font-family: inherit;
+}
+.hydra-agent .hydra-mode .codicon {
+	font-size: 12px;
+}
+/* The modes that ask less are the ones worth noticing. */
+.hydra-agent .hydra-mode[data-mode="auto"] {
+	color: var(--hydra-accent);
+}
+.hydra-agent .hydra-mode[data-mode="full"] {
+	color: var(--vscode-editorWarning-foreground);
+}
+.hydra-agent .hydra-mode:hover,
+.hydra-agent .hydra-model:hover,
+.hydra-agent .hydra-stop:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-mode:focus-visible,
+.hydra-agent .hydra-model:focus-visible,
+.hydra-agent .hydra-stop:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-stop {
+	color: var(--hydra-accent);
+}
+.hydra-agent .hydra-stop[hidden] {
+	display: none;
+}
+
+/* Recent agents, under the empty state */
+.hydra-agent .hydra-recent {
+	margin-top: 20px;
+	text-align: left;
+}
+.hydra-agent .hydra-recent-title {
+	margin: 0 0 6px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-recent-list {
+	list-style: none;
+	margin: 0 0 8px;
+	padding: 0;
+}
+.hydra-agent .hydra-recent-item {
+	all: unset;
+	box-sizing: border-box;
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	width: 100%;
+	padding: 5px 8px;
+	margin: 0 -8px;
+	border-radius: 4px;
+	cursor: pointer;
+}
+.hydra-agent .hydra-recent-item:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+.hydra-agent .hydra-recent-item:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-recent-name {
+	flex: 1;
+	color: var(--vscode-editor-foreground);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.hydra-agent .hydra-recent-when {
+	flex: none;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* The file the next message tells the agent about */
+.hydra-agent .hydra-context-chip {
+	all: unset;
+	cursor: pointer;
+	flex: none;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 1px 6px;
+	border-radius: 4px;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	font-family: var(--hydra-mono);
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-context-chip::before {
+	content: '◉ ';
+	color: var(--hydra-accent);
+}
+.hydra-agent .hydra-context-chip.off {
+	text-decoration: line-through;
+	opacity: 0.6;
+}
+.hydra-agent .hydra-context-chip.off::before {
+	content: '○ ';
+	color: inherit;
+}
+.hydra-agent .hydra-context-chip:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-context-chip:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-context-chip[hidden] {
+	display: none;
+}
+
+/* A pi package's question (ctx.ui): an approval card with its own controls */
+.hydra-agent .hydra-question.settled .hydra-approval-title {
+	display: block;
+	margin-bottom: 2px;
+	font-weight: normal;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-question-message {
+	margin: -2px 0 8px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.hydra-agent .hydra-question-field {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0 0 8px;
+	padding: 4px 6px;
+	font: inherit;
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
+	border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+	border-radius: 4px;
+}
+.hydra-agent textarea.hydra-question-field {
+	resize: vertical;
+	font-family: var(--vscode-editor-font-family);
+	font-size: var(--vscode-editor-font-size);
+}
+.hydra-agent .hydra-question-field:focus {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+.hydra-agent .hydra-question-options {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+	margin-bottom: 2px;
+}
+.hydra-agent .hydra-approval-actions .hydra-question-option {
+	text-align: left;
+}
+
+/* Package status lines and widgets, above the message box */
+.hydra-agent .hydra-package-strip {
+	padding: 4px 12px 0;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-package-strip[hidden] {
+	display: none;
+}
+.hydra-agent .hydra-package-widget {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-family: var(--vscode-editor-font-family);
+	margin-bottom: 4px;
+}
+.hydra-agent .hydra-package-statuses {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+.hydra-agent .hydra-package-status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+/* Agent tabs: one per open agent, above the transcript. */
+.hydra-agent .hydra-agent-tabs {
+	display: flex;
+	flex: none;
+	gap: 2px;
+	padding: 4px 8px 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+}
+.hydra-agent .hydra-agent-tabs[hidden] {
+	display: none;
+}
+.hydra-agent .hydra-agent-tab {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 0 1 auto;
+	min-width: 72px;
+	max-width: 200px;
+	padding: 4px 4px 5px 8px;
+	border-radius: 5px 5px 0 0;
+	border-bottom: 2px solid transparent;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	user-select: none;
+}
+.hydra-agent .hydra-agent-tab.draft {
+	padding-right: 10px;
+	font-style: italic;
+}
+/* Agents the filter leaves out: a quiet count at the end of the strip. */
+.hydra-agent .hydra-agent-more {
+	all: unset;
+	flex: none;
+	align-self: center;
+	margin-left: 4px;
+	padding: 1px 8px;
+	border-radius: 9px;
+	font-size: 11px;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+.hydra-agent .hydra-agent-more:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-agent-more:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-agent-more.waiting {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+.hydra-agent .hydra-agent-tab:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-agent-tab:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+.hydra-agent .hydra-agent-tab.current {
+	color: var(--vscode-foreground);
+	border-bottom-color: var(--hydra-accent);
+}
+.hydra-agent .hydra-agent-tab.unseen .hydra-agent-title {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-agent-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+.hydra-agent .hydra-agent-project {
+	flex: none;
+	max-width: 80px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 0 4px;
+	border-radius: 3px;
+	font-family: var(--hydra-mono);
+	font-size: 10px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	opacity: 0.8;
+}
+.hydra-agent .hydra-agent-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+	opacity: 0.45;
+}
+.hydra-agent .hydra-agent-tab[data-status="working"] .hydra-agent-dot {
+	background: var(--hydra-accent);
+	opacity: 1;
+	animation: hydra-agent-pulse 1.4s ease-in-out infinite;
+}
+.hydra-agent .hydra-agent-tab[data-status="waiting"] .hydra-agent-dot {
+	background: var(--vscode-editorWarning-foreground, #cca700);
+	opacity: 1;
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 30%, transparent);
+}
+.hydra-agent .hydra-agent-tab[data-status="failed"] .hydra-agent-dot {
+	background: var(--vscode-errorForeground);
+	opacity: 1;
+}
+@keyframes hydra-agent-pulse {
+	50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.hydra-agent .hydra-agent-tab[data-status="working"] .hydra-agent-dot {
+		animation: none;
+	}
+}
+.hydra-agent .hydra-agent-close {
+	all: unset;
+	font-family: codicon;
+	line-height: 1;
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 3px;
+	font-size: 12px;
+	visibility: hidden;
+	cursor: pointer;
+}
+.hydra-agent .hydra-agent-tab:hover .hydra-agent-close,
+.hydra-agent .hydra-agent-tab.current .hydra-agent-close,
+.hydra-agent .hydra-agent-close:focus-visible {
+	visibility: visible;
+}
+.hydra-agent .hydra-agent-close:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* With several workspace folders: which project the new agent works in. */
+.hydra-agent .hydra-project-chip {
+	all: unset;
+	cursor: pointer;
+	flex: none;
+	max-width: 30%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 1px 6px;
+	border-radius: 4px;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	font-family: var(--hydra-mono);
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-project-chip::before {
+	content: '▸ ';
+}
+.hydra-agent .hydra-project-chip:hover {
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-project-chip:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-project-chip[hidden] {
+	display: none;
+}
+
+/* "Own worktree" toggle for a new agent; the branch of an agent in a worktree. */
+.hydra-agent .hydra-worktree-chip {
+	all: unset;
+	cursor: pointer;
+	flex: none;
+	max-width: 30%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 1px 6px;
+	border-radius: 4px;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	font-family: var(--hydra-mono);
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-agent .hydra-worktree-chip::before {
+	content: '⑂ ';
+}
+.hydra-agent .hydra-worktree-chip[aria-pressed="true"],
+.hydra-agent .hydra-worktree-chip.branch {
+	color: var(--vscode-foreground);
+	border-color: var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-worktree-chip:hover {
+	color: var(--vscode-foreground);
+}
+.hydra-agent .hydra-worktree-chip:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+.hydra-agent .hydra-worktree-chip[hidden] {
+	display: none;
+}

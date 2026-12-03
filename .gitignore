@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# The Code-OSS checkout is managed by scripts/fork, not committed here.
+/vscode/
+.DS_Store
+.smoke/

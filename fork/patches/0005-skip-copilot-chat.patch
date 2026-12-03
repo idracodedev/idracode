@@ -1,0 +1,20 @@
+diff --git a/src/vs/platform/environment/common/environmentService.ts b/src/vs/platform/environment/common/environmentService.ts
+index bbf38801..81bce498 100644
+--- a/src/vs/platform/environment/common/environmentService.ts
++++ b/src/vs/platform/environment/common/environmentService.ts
+@@ -223,11 +223,13 @@ export abstract class AbstractNativeEnvironmentService implements INativeEnviron
+ 	}
+ 
+ 	get skipBuiltinExtensions(): readonly string[] {
++		// Hydra Code: the agent is pi, so the bundled Copilot Chat never loads.
++		const hydraSkipped = ['GitHub.copilot-chat'];
+ 		const value = env['VSCODE_SKIP_BUILTIN_EXTENSIONS'];
+ 		if (!value) {
+-			return [];
++			return hydraSkipped;
+ 		}
+-		return value.split(',').map(id => id.trim()).filter(id => id);
++		return [...hydraSkipped, ...value.split(',').map(id => id.trim()).filter(id => id)];
+ 	}
+ 
+ 	@memoize

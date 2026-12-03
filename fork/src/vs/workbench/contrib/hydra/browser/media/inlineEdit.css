@@ -1,0 +1,106 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Hydra Code contributors. Licensed under the MIT License.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Cmd+K prompt, above the code it edits */
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-box {
+	margin: 2px 0 4px;
+	max-width: 640px;
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+	overflow: hidden;
+}
+.monaco-editor .hydra-inline-edit.running .hydra-inline-edit-box {
+	border-color: var(--vscode-focusBorder);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	resize: none;
+	border: none;
+	outline: none;
+	padding: 6px 10px 2px;
+	background: transparent;
+	color: var(--vscode-input-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: 13px;
+	line-height: 18px;
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 6px 4px 10px;
+	font-size: 11px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-status {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
+}
+.monaco-editor .hydra-inline-edit.running .hydra-inline-edit-status {
+	animation: hydra-inline-edit-pulse 1.2s ease-in-out infinite;
+}
+@keyframes hydra-inline-edit-pulse {
+	50% { opacity: 0.45; }
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-actions {
+	display: flex;
+	gap: 4px;
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-actions[hidden] {
+	display: none;
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-actions button {
+	all: unset;
+	cursor: pointer;
+	padding: 0 8px;
+	border-radius: 4px;
+	font-size: 11px;
+	line-height: 18px;
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-accept {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-accept:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-reject {
+	color: var(--vscode-foreground);
+	background: var(--vscode-button-secondaryBackground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-reject:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+.monaco-editor .hydra-inline-edit .hydra-inline-edit-actions button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* The edit under review */
+.monaco-editor .hydra-inline-edit-added {
+	background: var(--vscode-diffEditor-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground));
+}
+.monaco-editor .hydra-inline-edit-added-gutter {
+	border-left: 3px solid var(--vscode-editorGutter-addedBackground);
+}
+.monaco-editor .hydra-inline-edit-removed {
+	background: var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground));
+	color: var(--vscode-editor-foreground);
+	opacity: 0.8;
+	white-space: pre;
+	text-decoration: line-through;
+	text-decoration-color: var(--vscode-editorGutter-deletedBackground);
+	border-left: 3px solid var(--vscode-editorGutter-deletedBackground);
+	padding-left: 4px;
+	box-sizing: border-box;
+}

@@ -1,0 +1,15 @@
+diff --git a/src/vs/workbench/services/label/common/labelService.ts b/src/vs/workbench/services/label/common/labelService.ts
+index d7160a47..aa89832c 100644
+--- a/src/vs/workbench/services/label/common/labelService.ts
++++ b/src/vs/workbench/services/label/common/labelService.ts
+@@ -407,6 +407,10 @@ export class LabelService extends Disposable implements ILabelService {
+ 	getWorkspaceLabel(workspace: IWorkspace | IWorkspaceIdentifier | ISingleFolderWorkspaceIdentifier | URI, options?: { verbose?: Verbosity; withLocation?: boolean }): string {
+ 		if (isWorkspace(workspace)) {
+ 			const identifier = toWorkspaceIdentifier(workspace);
++			// Hydra switches projects in place through an untitled workspace: with one folder it is that folder.
++			if (isWorkspaceIdentifier(identifier) && isUntitledWorkspace(identifier.configPath, this.environmentService) && workspace.folders.length === 1) {
++				return this.getWorkspaceLabel(workspace.folders[0].uri, options);
++			}
+ 			if (isSingleFolderWorkspaceIdentifier(identifier) || isWorkspaceIdentifier(identifier)) {
+ 				return this.getWorkspaceLabel(identifier, options);
+ 			}

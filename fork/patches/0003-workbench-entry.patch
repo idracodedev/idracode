@@ -1,0 +1,34 @@
+diff --git a/build/next/index.ts b/build/next/index.ts
+index 22b6a733..a393719c 100644
+--- a/build/next/index.ts
++++ b/build/next/index.ts
+@@ -108,6 +108,7 @@ const desktopEntryPoints = [
+ 	'vs/workbench/contrib/debug/node/telemetryApp',
+ 	'vs/platform/files/node/watcher/watcherMain',
+ 	'vs/platform/localTranscription/node/localTranscriptionMain',
++	'vs/platform/hydra/node/piHostMain',
+ 	'vs/platform/terminal/node/ptyHostMain',
+ 	'vs/platform/agentHost/node/agentHostMain',
+ 	'vs/platform/agentHost/node/diffWorkerMain',
+diff --git a/src/vs/workbench/workbench.desktop.main.ts b/src/vs/workbench/workbench.desktop.main.ts
+index 213bf58a..7ad8c141 100644
+--- a/src/vs/workbench/workbench.desktop.main.ts
++++ b/src/vs/workbench/workbench.desktop.main.ts
+@@ -61,6 +61,7 @@ import './services/mcp/electron-browser/mcpWorkbenchManagementService.js';
+ import './services/encryption/electron-browser/encryptionService.js';
+ import './services/imageResize/electron-browser/imageResizeService.js';
+ import './services/localTranscription/electron-browser/localTranscriptionService.js';
++import './services/hydra/electron-browser/piHostService.js';
+ import './services/secrets/electron-browser/secretStorageService.js';
+ import './services/localization/electron-browser/languagePackService.js';
+ import './services/telemetry/electron-browser/telemetryService.js';
+@@ -226,6 +227,9 @@ import './contrib/keybindingsExport/electron-browser/keybindingsExport.contribut
+ // System-wide (OS global) Keybindings
+ import './contrib/keybindings/electron-browser/systemWideKeybindings.contribution.js';
+ 
++// Hydra
++import './contrib/hydra/browser/hydra.contribution.js';
++
+ //#endregion
+ 
+ 

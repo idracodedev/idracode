@@ -1,0 +1,38 @@
+{
+  "name": "hydra-pi-host",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Runs the pi SDK inside Hydra Code's Pi Host process and speaks a small JSON protocol to the workbench.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "import": "./dist/protocol.js"
+    }
+  },
+  "bin": {
+    "hydra-pi-host": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest --run",
+    "smoke": "node dist/main.js --stdio",
+    "models:refresh": "node scripts/refresh-opencode-models.mjs",
+    "models:check": "node scripts/refresh-opencode-models.mjs --check"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

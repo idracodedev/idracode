@@ -1,0 +1,92 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Hydra Code contributors. Licensed under the MIT License.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Agent changes under review, shown in the editor */
+.monaco-editor .hydra-agent-change-added {
+	background: var(--vscode-diffEditor-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground));
+}
+.monaco-editor .hydra-agent-change-added-gutter {
+	border-left: 3px solid var(--vscode-editorGutter-addedBackground);
+}
+.monaco-editor .hydra-agent-change-removed {
+	background: var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground));
+	color: var(--vscode-editor-foreground);
+	opacity: 0.8;
+	white-space: pre;
+	text-decoration: line-through;
+	text-decoration-color: var(--vscode-editorGutter-deletedBackground);
+	border-left: 3px solid var(--vscode-editorGutter-deletedBackground);
+	padding-left: 4px;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+/* Covers the editor; only the buttons take clicks */
+.monaco-editor .hydra-agent-changes-overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	pointer-events: none;
+}
+.monaco-editor .hydra-agent-hunk-toolbar,
+.monaco-editor .hydra-agent-file-bar {
+	position: absolute;
+	display: flex;
+	gap: 2px;
+	pointer-events: auto;
+	font-family: var(--vscode-font-family);
+	font-size: 11px;
+	line-height: 16px;
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	background: var(--vscode-editorWidget-background);
+	box-shadow: 0 1px 4px var(--vscode-widget-shadow, transparent);
+}
+.monaco-editor .hydra-agent-hunk-toolbar {
+	right: 12px;
+	padding: 1px;
+	border-radius: 0 0 4px 4px;
+	border-top: 0;
+}
+.monaco-editor .hydra-agent-hunk-toolbar[hidden] {
+	display: none;
+}
+.monaco-editor .hydra-agent-file-bar {
+	bottom: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 4px;
+	padding: 4px 4px 4px 10px;
+	border-radius: 6px;
+	font-size: 12px;
+	line-height: 18px;
+	white-space: nowrap;
+}
+.monaco-editor .hydra-agent-file-bar-label {
+	margin-right: 6px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-editor .hydra-agent-hunk-toolbar button,
+.monaco-editor .hydra-agent-file-bar button {
+	font: inherit;
+	color: var(--vscode-foreground);
+	background: none;
+	border: 0;
+	border-radius: 3px;
+	padding: 0 6px;
+	cursor: pointer;
+}
+.monaco-editor .hydra-agent-hunk-toolbar button:hover,
+.monaco-editor .hydra-agent-file-bar button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+.monaco-editor .hydra-agent-hunk-toolbar .hydra-agent-hunk-keep,
+.monaco-editor .hydra-agent-file-bar button.primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+.monaco-editor .hydra-agent-hunk-toolbar .hydra-agent-hunk-keep:hover,
+.monaco-editor .hydra-agent-file-bar button.primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}

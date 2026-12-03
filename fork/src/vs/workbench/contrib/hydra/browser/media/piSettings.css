@@ -1,0 +1,412 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Hydra Code contributors. Licensed under the MIT License.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Pi Settings: a quiet document, not a dashboard. Rows separated by hairlines,
+   a serif title, one primary action per row at most. */
+
+.hydra-pi-settings {
+	--hps-serif: 'Newsreader', 'Iowan Old Style', Charter, Georgia, serif;
+	--hps-mono: var(--vscode-editor-font-family, 'IBM Plex Mono', ui-monospace, monospace);
+	--hps-line: var(--vscode-widget-border, rgba(128, 128, 128, 0.25));
+	overflow-y: auto;
+	overflow-x: hidden;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	outline: none;
+}
+
+.hydra-pi-settings .hps-page {
+	max-width: 760px;
+	margin: 0 auto;
+	padding: 40px 40px 64px;
+	box-sizing: border-box;
+}
+
+.hydra-pi-settings .hps-mono {
+	font-family: var(--hps-mono);
+	font-size: 12px;
+}
+
+/* Header */
+.hydra-pi-settings .hps-title {
+	font-family: var(--hps-serif);
+	font-size: 30px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	margin: 0 0 8px;
+	color: var(--vscode-editor-foreground);
+}
+.hydra-pi-settings .hps-lede {
+	margin: 0 0 12px;
+	max-width: 60ch;
+	font-size: 14px;
+	line-height: 1.55;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-pi-settings .hps-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	align-items: baseline;
+	font-size: 12px;
+	color: var(--vscode-disabledForeground);
+}
+
+/* Sections */
+.hydra-pi-settings .hps-section {
+	margin-top: 40px;
+}
+.hydra-pi-settings .hps-h2 {
+	font-family: var(--hps-serif);
+	font-size: 20px;
+	font-weight: 500;
+	margin: 0 0 4px;
+	color: var(--vscode-editor-foreground);
+}
+.hydra-pi-settings .hps-h3 {
+	font-size: 13px;
+	font-weight: 600;
+	margin: 0;
+	color: var(--vscode-editor-foreground);
+}
+.hydra-pi-settings .hps-desc {
+	margin: 0 0 14px;
+	max-width: 62ch;
+	line-height: 1.5;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-pi-settings .hps-subsection {
+	margin-top: 28px;
+}
+.hydra-pi-settings .hps-subhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+/* Rows */
+.hydra-pi-settings .hps-rows {
+	border-top: 1px solid var(--hps-line);
+}
+.hydra-pi-settings .hps-row {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-height: 52px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--hps-line);
+}
+.hydra-pi-settings .hps-main {
+	flex: 1;
+	min-width: 0;
+}
+.hydra-pi-settings .hps-name {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-editor-foreground);
+	font-weight: 500;
+}
+.hydra-pi-settings .hps-name.hps-mono {
+	font-weight: 400;
+}
+.hydra-pi-settings .hps-id {
+	color: var(--vscode-disabledForeground);
+	font-weight: 400;
+	font-size: 11px;
+}
+.hydra-pi-settings .hps-sub {
+	margin-top: 2px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.hydra-pi-settings .hps-sub.hps-desc {
+	margin-bottom: 0;
+	white-space: normal;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+.hydra-pi-settings .hps-count {
+	flex: none;
+	width: 72px;
+	text-align: right;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-disabledForeground);
+}
+.hydra-pi-settings .hps-actions {
+	flex: none;
+	display: flex;
+	gap: 6px;
+	justify-content: flex-end;
+	min-width: 150px;
+}
+.hydra-pi-settings .hps-row.hps-off .hps-name {
+	color: var(--vscode-descriptionForeground);
+	font-weight: 400;
+}
+.hydra-pi-settings .hps-empty {
+	padding: 14px 0;
+	border-bottom: 1px solid var(--hps-line);
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-pi-settings .hps-error {
+	color: var(--vscode-errorForeground);
+}
+.hydra-pi-settings .hps-tag {
+	font-size: 12px;
+	color: var(--vscode-disabledForeground);
+	padding: 4px 2px;
+}
+
+/* Sign-in panel: sits under its provider's row, indented like a continuation of it. */
+.hydra-pi-settings .hps-login {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 4px 0 16px 16px;
+	margin-top: -1px;
+	border-left: 2px solid var(--hps-line);
+	border-bottom: 1px solid var(--hps-line);
+}
+.hydra-pi-settings .hps-login-status {
+	color: var(--vscode-editor-foreground);
+	line-height: 1.5;
+}
+.hydra-pi-settings .hps-login-status.hps-error {
+	color: var(--vscode-errorForeground);
+	overflow-wrap: anywhere;
+}
+.hydra-pi-settings .hps-login-code {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-pi-settings .hps-code {
+	font-size: 16px;
+	letter-spacing: 0.08em;
+	color: var(--vscode-editor-foreground);
+	user-select: text;
+}
+.hydra-pi-settings .hps-login-links {
+	display: flex;
+	gap: 16px;
+	font-size: 12px;
+}
+.hydra-pi-settings .hps-login-hint {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	margin-bottom: -4px;
+}
+.hydra-pi-settings .hps-login .hps-install {
+	max-width: 520px;
+}
+.hydra-pi-settings .hps-login-actions {
+	display: flex;
+	gap: 6px;
+	margin-left: -8px;
+}
+
+/* Inputs */
+.hydra-pi-settings .hps-input,
+.hydra-pi-settings .hps-select {
+	box-sizing: border-box;
+	height: 30px;
+	padding: 0 10px;
+	border: 1px solid var(--vscode-input-border, var(--hps-line));
+	border-radius: 6px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	outline: none;
+}
+.hydra-pi-settings .hps-input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+.hydra-pi-settings .hps-input:focus,
+.hydra-pi-settings .hps-select:focus {
+	border-color: var(--vscode-focusBorder);
+}
+.hydra-pi-settings .hps-filter {
+	width: 100%;
+	max-width: 320px;
+	margin-bottom: 10px;
+}
+.hydra-pi-settings .hps-install {
+	display: flex;
+	gap: 8px;
+}
+.hydra-pi-settings .hps-install .hps-input {
+	flex: 1;
+	min-width: 0;
+}
+.hydra-pi-settings .hps-progress {
+	min-height: 18px;
+	margin: 8px 0 10px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Buttons: black primary (theme button colours), quiet secondary, text-only tertiary. */
+.hydra-pi-settings .hps-btn {
+	flex: none;
+	height: 28px;
+	padding: 0 12px;
+	border-radius: 6px;
+	border: 1px solid transparent;
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.hydra-pi-settings .hps-install .hps-btn {
+	height: 30px;
+}
+.hydra-pi-settings .hps-primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+.hydra-pi-settings .hps-primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+.hydra-pi-settings .hps-secondary {
+	background: transparent;
+	border-color: var(--vscode-input-border, var(--hps-line));
+	color: var(--vscode-editor-foreground);
+}
+.hydra-pi-settings .hps-secondary:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+.hydra-pi-settings .hps-quiet {
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	padding: 0 8px;
+}
+.hydra-pi-settings .hps-quiet:hover {
+	color: var(--vscode-editor-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+.hydra-pi-settings .hps-more {
+	margin-top: 6px;
+	padding-left: 0;
+}
+.hydra-pi-settings .hps-more:hover {
+	background: transparent;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.hydra-pi-settings .hps-btn:focus-visible,
+.hydra-pi-settings .hps-link:focus-visible,
+.hydra-pi-settings .hps-pkg:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+.hydra-pi-settings .hps-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+/* Links */
+.hydra-pi-settings .hps-link,
+.hydra-pi-settings .hps-pkg {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
+	text-decoration-color: var(--hps-line);
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.hydra-pi-settings .hps-pkg {
+	text-decoration: none;
+}
+.hydra-pi-settings .hps-link:hover,
+.hydra-pi-settings .hps-pkg:hover {
+	color: var(--vscode-textLink-activeForeground);
+	text-decoration: underline;
+}
+
+/* Work in progress reads as plain ink; the accent stays reserved for the agent. */
+.hydra-pi-settings.hps-busy .hps-progress {
+	color: var(--vscode-editor-foreground);
+}
+
+@media (max-width: 560px) {
+	.hydra-pi-settings .hps-page { padding: 24px 16px 48px; }
+	.hydra-pi-settings .hps-count { display: none; }
+	.hydra-pi-settings .hps-actions { min-width: 0; }
+	.hydra-pi-settings .hps-install { flex-wrap: wrap; }
+}
+
+.hydra-pi-settings .hps-row .hps-sub.hps-error {
+	color: var(--vscode-errorForeground);
+}
+.hydra-pi-settings .hps-toggle {
+	cursor: pointer;
+}
+.hydra-pi-settings .hps-check {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--vscode-button-background);
+	cursor: pointer;
+}
+.hydra-pi-settings .hps-number {
+	width: 90px;
+}
+.hydra-pi-settings .hps-allowed {
+	align-items: flex-start;
+}
+.hydra-pi-settings .hps-allowed-input {
+	width: 180px;
+	flex: none;
+}
+.hydra-pi-settings .hps-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
+}
+.hydra-pi-settings .hps-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 1px 2px 1px 8px;
+	border-radius: 10px;
+	border: 1px solid var(--vscode-input-border, var(--hps-line));
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	font-size: 12px;
+}
+.hydra-pi-settings .hps-chip code {
+	font-family: var(--vscode-editor-font-family);
+	font-size: 12px;
+}
+.hydra-pi-settings .hps-chip-remove {
+	border: 0;
+	background: none;
+	color: inherit;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border-radius: 50%;
+	cursor: pointer;
+	font-size: 12px;
+}
+.hydra-pi-settings .hps-chip-remove:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
