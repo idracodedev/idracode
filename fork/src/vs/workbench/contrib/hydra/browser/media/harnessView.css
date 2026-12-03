@@ -34,6 +34,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.hydra-harness-total {
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
 
 .hydra-harness-section-head {
 	display: flex;
@@ -163,4 +167,24 @@
 	padding: 2px 8px 2px 28px;
 	color: var(--vscode-descriptionForeground);
 	font-style: italic;
+}
+.hydra-harness-tokens {
+	flex: none;
+	min-width: 32px;
+	text-align: right;
+	font-size: 11px;
+	font-weight: normal;
+	text-transform: none;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+.hydra-harness-row > .hydra-harness-tokens {
+	margin-left: auto;
+}
+.hydra-harness-row > .hydra-harness-source + .hydra-harness-tokens {
+	margin-left: 0;
+}
+.hydra-harness-row.tool.inactive .hydra-harness-tokens {
+	text-decoration: line-through;
+	opacity: 0.7;
 }

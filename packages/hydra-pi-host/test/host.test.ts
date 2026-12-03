@@ -415,9 +415,17 @@ describe("PiHost", () => {
 		expect(before.systemPrompt).toContain("You are a test agent.");
 		expect(before.hasRequest).toBe(false);
 		expect(before.settingsFiles.user).toBe(join(cwd, ".agent", "settings.json"));
+		// Token estimates: each tool has a cost, the active ones add up to the tools budget.
+		expect(tools.read!.tokens).toBeGreaterThan(10);
+		const b = before.budget;
+		expect(b.tools).toBe(before.tools.filter((t) => t.active).reduce((n, t) => n + (t.tokens ?? 0), 0));
+		expect(b.systemPrompt).toBe(Math.ceil(before.systemPrompt.length / 4));
+		expect(b.base + b.append + b.context + b.skills).toBe(b.systemPrompt);
+		expect(b.total).toBe(b.systemPrompt + b.tools);
 
 		const after = await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: ["read", "lookup"] } });
 		expect(after.tools.find((t) => t.name === "bash")?.active).toBe(false);
+		expect(after.budget.tools).toBe(b.tools - tools.bash!.tokens!);
 		expect(eventsFor(s.sessionId)).toContainEqual({ type: "harnessChanged" });
 
 		faux.setResponses([fauxAssistantMessage(fauxText("Hi."))]);

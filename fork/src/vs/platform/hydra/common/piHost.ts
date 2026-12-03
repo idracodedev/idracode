@@ -6,7 +6,7 @@ import { Event } from '../../../base/common/event.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
 import type { HostEventMessage, HostMethod, HostParams, HostRequest, HostResponse, HostResults } from './piProtocol.js';
 
-export type { CodeReference, EditorContext, PromptContext, HostEventMessage, HostMethod, HostParams, HostResults, HydraAgentEvent, LoginEvent, LoginEventMessage, ModelInfo, ModelRef, PackageEventMessage, PackageInfo, PackageScope, PackageSearchResult, PermissionMode, ProviderAuth, ProviderInfo, HistoryItem, OpenedSession, SavedSession, SessionInfo, LiveSession, SavedProject, AgentsEventMessage, WorktreeAction, WorktreeInfo, WorktreeStatus, DefaultsScope, HarnessInfo, HarnessItem, HarnessTool, ProviderRequestInfo } from './piProtocol.js';
+export type { CodeReference, EditorContext, PromptContext, HostEventMessage, HostMethod, HostParams, HostResults, HydraAgentEvent, LoginEvent, LoginEventMessage, ModelInfo, ModelRef, PackageEventMessage, PackageInfo, PackageScope, PackageSearchResult, PermissionMode, ProviderAuth, ProviderInfo, HistoryItem, OpenedSession, SavedSession, SessionInfo, LiveSession, SavedProject, AgentsEventMessage, WorktreeAction, WorktreeInfo, WorktreeStatus, DefaultsScope, HarnessBudget, HarnessInfo, HarnessItem, HarnessTool, ProviderRequestInfo } from './piProtocol.js';
 
 /** IPC channel the Pi Host utility process serves. */
 export const piHostChannelName = 'hydraPiHost';

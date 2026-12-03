@@ -262,11 +262,27 @@ export class HarnessViewPane extends ViewPane {
 		const header = append(this.tree, $('.hydra-harness-header'));
 		append(header, $('span.hydra-harness-agent')).textContent = shortTitle(this.hydraAgents.agents.find(a => a.sessionId === h.sessionId)?.title ?? '') || localize('hydra.harnessAgent', "Agent");
 		append(header, $('span.hydra-harness-cwd')).textContent = this.labelService.getUriLabel(URI.file(h.cwd), { relative: false });
+		const b = h.budget;
+		const total = append(header, $('span.hydra-harness-total'));
+		total.textContent = b.contextWindow
+			? localize('hydra.harnessTotalWindow', "~{0} tokens each request, {1}% of the context window", formatTokens(b.total), percent(b.total, b.contextWindow))
+			: localize('hydra.harnessTotal', "~{0} tokens each request", formatTokens(b.total));
+		total.title = [
+			localize('hydra.harnessBudgetIntro', "Sent with every request, before any message (estimated, four characters a token):"),
+			localize('hydra.harnessBudgetBase', "Base prompt: ~{0}", formatTokens(b.base)),
+			localize('hydra.harnessBudgetAppend', "Appended prompts: ~{0}", formatTokens(b.append)),
+			localize('hydra.harnessBudgetContext', "Context files: ~{0}", formatTokens(b.context)),
+			localize('hydra.harnessBudgetSkills', "Skills list: ~{0}", formatTokens(b.skills)),
+			localize('hydra.harnessBudgetTools', "Tool definitions: ~{0}", formatTokens(b.tools)),
+		].join('\n');
 
 		// System prompt
-		const system = this.section('system', localize('hydra.harnessSystem', "System Prompt"), String(h.systemPromptFiles.length || ''));
+		const system = this.section('system', localize('hydra.harnessSystem', "System Prompt"), String(h.systemPromptFiles.length || ''), false, b.base + b.append);
 		if (system) {
-			this.row(system, Codicon.eye, localize('hydra.harnessViewSystemPrompt', "View Full System Prompt"), localize('hydra.harnessSystemChars', "{0} characters", h.systemPrompt.length), () => this.openDocument('system-prompt.md'));
+			// The row costs the base prompt, so a section's rows add up to its subtotal.
+			const view = this.row(system, Codicon.eye, localize('hydra.harnessViewSystemPrompt', "View Full System Prompt"), '', () => this.openDocument('system-prompt.md'));
+			this.tokens(view, b.base);
+			view.title = localize('hydra.harnessSystemTitle', "The whole system prompt is ~{0} tokens ({1} characters): pi's base prompt (~{2}) with the appended prompts, context files and skills list.", formatTokens(b.systemPrompt), h.systemPrompt.length, formatTokens(b.base));
 			this.row(system, Codicon.json, localize('hydra.harnessInspect', "Inspect Last Request"), h.hasRequest ? '' : localize('hydra.harnessNoRequestYet', "none yet"), () => this.openDocument('last-request.json'), !h.hasRequest);
 			for (const file of h.systemPromptFiles) {
 				this.fileRow(system, file, h);
@@ -275,7 +291,7 @@ export class HarnessViewPane extends ViewPane {
 		}
 
 		// Context files
-		const context = this.section('context', localize('hydra.harnessContext', "Context Files"), String(h.contextFiles.length));
+		const context = this.section('context', localize('hydra.harnessContext', "Context Files"), String(h.contextFiles.length), false, b.context);
 		if (context) {
 			for (const file of h.contextFiles) {
 				this.fileRow(context, file, h);
@@ -285,7 +301,7 @@ export class HarnessViewPane extends ViewPane {
 
 		// Tools
 		const activeCount = h.tools.filter(t => t.active).length;
-		const tools = this.section('tools', localize('hydra.harnessTools', "Tools"), `${activeCount}/${h.tools.length}`);
+		const tools = this.section('tools', localize('hydra.harnessTools', "Tools"), `${activeCount}/${h.tools.length}`, false, b.tools);
 		if (tools) {
 			for (const tool of h.tools) {
 				this.toolRow(tools, tool);
@@ -296,7 +312,7 @@ export class HarnessViewPane extends ViewPane {
 		}
 
 		this.itemSection('extensions', localize('hydra.harnessExtensions', "Extensions"), h.extensions, Codicon.extensions, h);
-		this.itemSection('skills', localize('hydra.harnessSkills', "Skills"), h.skills, Codicon.lightbulb, h);
+		this.itemSection('skills', localize('hydra.harnessSkills', "Skills"), h.skills, Codicon.lightbulb, h, b.skills);
 		this.itemSection('prompts', localize('hydra.harnessPrompts', "Prompt Templates"), h.prompts, Codicon.symbolSnippet, h);
 
 		// Settings
@@ -323,13 +339,16 @@ export class HarnessViewPane extends ViewPane {
 	}
 
 	/** A collapsible section; returns its list, or undefined when collapsed. */
-	private section(id: SectionId, title: string, count: string, warn = false): HTMLElement | undefined {
+	private section(id: SectionId, title: string, count: string, warn = false, tokens?: number): HTMLElement | undefined {
 		const collapsed = this.collapsed.has(id);
 		const section = append(this.tree, $('.hydra-harness-section', { role: 'treeitem', 'aria-expanded': String(!collapsed), 'aria-label': title }));
 		section.dataset.section = id;
 		const head = append(section, $('.hydra-harness-section-head', { tabindex: '0' }));
 		append(head, $('span.hydra-harness-twistie' + ThemeIcon.asCSSSelector(collapsed ? Codicon.chevronRight : Codicon.chevronDown)));
 		append(head, $('span.hydra-harness-section-title')).textContent = title;
+		if (tokens) {
+			this.tokens(head, tokens);
+		}
 		if (count) {
 			const badge = append(head, $('span.hydra-harness-count'));
 			badge.textContent = count;
@@ -380,6 +399,17 @@ export class HarnessViewPane extends ViewPane {
 		if (origin) {
 			append(row, $('span.hydra-harness-source')).textContent = origin;
 		}
+		const tokens = h.fileTokens[path];
+		if (tokens !== undefined) {
+			this.tokens(row, tokens);
+		}
+	}
+
+	/** An estimated token count at the end of a row or section head. */
+	private tokens(parent: HTMLElement, tokens: number): void {
+		const span = append(parent, $('span.hydra-harness-tokens'));
+		span.textContent = `~${formatTokens(tokens)}`;
+		span.title = localize('hydra.harnessTokensTitle', "About {0} tokens with every request", tokens.toLocaleString());
 	}
 
 	/** Whose file `path` is: the user's (`~/.pi/agent`), the project's, or a folder's above it. */
@@ -403,6 +433,9 @@ export class HarnessViewPane extends ViewPane {
 		const name = append(row, $('span.hydra-harness-name'));
 		name.textContent = tool.name;
 		append(row, $('span.hydra-harness-source')).textContent = tool.source;
+		if (tool.tokens !== undefined) {
+			this.tokens(row, tool.tokens);
+		}
 		if (tool.path) {
 			name.classList.add('link');
 			this.bodyStore.add(addDisposableListener(name, EventType.CLICK, () => void this.openFile(tool.path!)));
@@ -410,8 +443,8 @@ export class HarnessViewPane extends ViewPane {
 		row.title = [tool.description, tool.path ?? localize('hydra.harnessFrom', "From: {0}", tool.source)].filter(Boolean).join('\n');
 	}
 
-	private itemSection(id: SectionId, title: string, items: readonly HarnessItem[], icon: ThemeIcon, h: HarnessInfo): void {
-		const list = this.section(id, title, String(items.length));
+	private itemSection(id: SectionId, title: string, items: readonly HarnessItem[], icon: ThemeIcon, h: HarnessInfo, tokens?: number): void {
+		const list = this.section(id, title, String(items.length), false, tokens);
 		if (!list) {
 			return;
 		}
@@ -423,6 +456,9 @@ export class HarnessViewPane extends ViewPane {
 			const path = item.path;
 			const row = this.row(list, icon, item.name, item.source, path ? () => this.openFile(path) : undefined);
 			row.title = [item.description, path ? this.where(path, h) : undefined].filter(Boolean).join('\n');
+			if (item.tokens !== undefined) {
+				this.tokens(row, item.tokens);
+			}
 		}
 	}
 
@@ -559,4 +595,18 @@ export class HarnessViewPane extends ViewPane {
 		}
 		return lines.join('\n');
 	}
+}
+
+/** A token count in a few characters: 840, 1.2k, 18k. */
+function formatTokens(tokens: number): string {
+	if (tokens < 1000) {
+		return String(tokens);
+	}
+	return tokens < 10_000 ? `${(tokens / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${Math.round(tokens / 1000)}k`;
+}
+
+/** `part` as a percentage of `whole`, with one decimal below 10%. */
+function percent(part: number, whole: number): string {
+	const p = (part / whole) * 100;
+	return p < 10 ? p.toFixed(1) : String(Math.round(p));
 }

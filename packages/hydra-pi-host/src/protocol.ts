@@ -204,6 +204,8 @@ export interface HarnessItem {
 	/** The file that defines it; undefined for built-ins. */
 	path?: string;
 	description?: string;
+	/** Estimated tokens it adds to every request (tools, skills); see `HarnessBudget`. */
+	tokens?: number;
 	/** Where it comes from: `builtin`, `user` (~/.pi/agent), `project` (.pi), a package source, or `idra`. */
 	source: string;
 }
@@ -211,6 +213,28 @@ export interface HarnessItem {
 export interface HarnessTool extends HarnessItem {
 	/** Declared to the model (pi's active tools). */
 	active: boolean;
+}
+
+/**
+ * Estimated tokens (four characters a token, like pi) the harness sends with
+ * every request. `systemPrompt` is `base` + `append` + `context` + `skills`;
+ * `total` adds the declarations of the active tools.
+ */
+export interface HarnessBudget {
+	total: number;
+	systemPrompt: number;
+	/** pi's prompt (or SYSTEM.md), tool snippets, guidelines and the date and folder. */
+	base: number;
+	/** APPEND_SYSTEM.md files. */
+	append: number;
+	/** AGENTS.md / CLAUDE.md files. */
+	context: number;
+	/** The list of skills; 0 when the agent cannot read skill files. */
+	skills: number;
+	/** The active tools' declarations. */
+	tools: number;
+	/** The model's context window, when known. */
+	contextWindow?: number;
 }
 
 /** Whose defaults: the user's (`~/.pi/agent`) or the project's (`.pi`). */
@@ -227,6 +251,10 @@ export interface HarnessInfo {
 	systemPromptFiles: string[];
 	/** AGENTS.md / CLAUDE.md files pi put in the context, outermost first. */
 	contextFiles: string[];
+	/** Estimated tokens of each system prompt and context file, by path. */
+	fileTokens: Record<string, number>;
+	/** What the harness costs every request, before any message. */
+	budget: HarnessBudget;
 	tools: HarnessTool[];
 	extensions: HarnessItem[];
 	skills: HarnessItem[];

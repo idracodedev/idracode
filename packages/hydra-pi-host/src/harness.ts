@@ -1,6 +1,23 @@
 import { join } from "node:path";
 import type { AgentSession, ExtensionAPI, SettingsManager } from "@earendil-works/pi-coding-agent";
-import type { DefaultsScope, HarnessInfo, HarnessItem, ModelRef, ProviderRequestInfo } from "./protocol.js";
+import type { DefaultsScope, HarnessBudget, HarnessInfo, HarnessItem, ModelRef, ProviderRequestInfo } from "./protocol.js";
+
+/** Tokens in `text`, estimated the way pi does (four characters a token). */
+export function estimateTokens(text: string): number {
+	return Math.ceil(text.length / 4);
+}
+
+/** A tool's cost: its declaration (name, description, parameter schema) and its guideline lines in the prompt. */
+function toolTokens(tool: { name: string; description?: string; parameters?: unknown; promptGuidelines?: string[] }): number {
+	const declaration = JSON.stringify({ name: tool.name, description: tool.description ?? "", input_schema: tool.parameters ?? {} });
+	return estimateTokens(declaration) + estimateTokens((tool.promptGuidelines ?? []).map((g) => `- ${g}\n`).join(""));
+}
+
+/** A skill's entry in the prompt's skill list; skills the model may not invoke have none. */
+function skillTokens(skill: { name: string; description: string; filePath: string; disableModelInvocation?: boolean }): number {
+	if (skill.disableModelInvocation) return 0;
+	return estimateTokens(`  <skill>\n    <name>${skill.name}</name>\n    <description>${skill.description}</description>\n    <location>${skill.filePath}</location>\n  </skill>\n`);
+}
 
 /** pi's built-in tools when no `defaultTools` setting names others. */
 const PI_DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
@@ -37,6 +54,31 @@ export function describeHarness(session: AgentSession, agentDir: string, hasRequ
 	const skills = loader.getSkills();
 	const prompts = loader.getPrompts();
 	const cwd = session.sessionManager.getCwd();
+	const systemPrompt = session.systemPrompt;
+	// pi lists skills only when the agent can read their files.
+	const skillsListed = systemPrompt.includes("<available_skills>");
+	const allTools = session.getAllTools();
+	const agentsFiles = loader.getAgentsFiles().agentsFiles;
+	const appendSources = loader.getAppendSystemPromptSources();
+	const appendTexts = loader.getAppendSystemPrompt();
+	const fileTokens: Record<string, number> = {};
+	for (const f of agentsFiles) fileTokens[f.path] = estimateTokens(f.content);
+	appendSources.forEach((source, i) => (fileTokens[source.path] = estimateTokens(appendTexts[i] ?? "")));
+	const custom = loader.getSystemPromptSource()?.path;
+	if (custom) fileTokens[custom] = estimateTokens(loader.getSystemPrompt() ?? "");
+	const skillCost = new Map(skills.skills.map((s) => [s.filePath, skillsListed ? skillTokens(s) : 0]));
+	const budget: HarnessBudget = {
+		systemPrompt: estimateTokens(systemPrompt),
+		context: agentsFiles.reduce((n, f) => n + (fileTokens[f.path] ?? 0), 0),
+		append: appendSources.reduce((n, f) => n + (fileTokens[f.path] ?? 0), 0),
+		skills: [...skillCost.values()].reduce((n, t) => n + t, 0),
+		tools: allTools.filter((t) => active.has(t.name)).reduce((n, t) => n + toolTokens(t), 0),
+		base: 0,
+		total: 0,
+		...(session.model?.contextWindow ? { contextWindow: session.model.contextWindow } : {}),
+	};
+	budget.base = Math.max(0, budget.systemPrompt - budget.context - budget.append - budget.skills);
+	budget.total = budget.systemPrompt + budget.tools;
 	const item = (name: string, path: string | undefined, info: SourceLike | undefined, description?: string): HarnessItem => ({
 		name,
 		...(fileOf(path) ? { path: fileOf(path) } : {}),
@@ -47,19 +89,20 @@ export function describeHarness(session: AgentSession, agentDir: string, hasRequ
 		sessionId: session.sessionId,
 		cwd,
 		agentDir,
-		systemPrompt: session.systemPrompt,
+		systemPrompt,
 		systemPromptFiles: [loader.getSystemPromptSource()?.path, ...loader.getAppendSystemPromptSources().map((s) => s.path)].filter(
 			(p): p is string => Boolean(fileOf(p)),
 		),
-		contextFiles: loader.getAgentsFiles().agentsFiles.map((f) => f.path),
-		tools: session
-			.getAllTools()
-			.map((t) => ({ ...item(t.name, t.sourceInfo?.path, t.sourceInfo, t.description), active: active.has(t.name) }))
+		contextFiles: agentsFiles.map((f) => f.path),
+		fileTokens,
+		budget,
+		tools: allTools
+			.map((t) => ({ ...item(t.name, t.sourceInfo?.path, t.sourceInfo, t.description), active: active.has(t.name), tokens: toolTokens(t) }))
 			.sort((a, b) => order(a.source) - order(b.source) || a.name.localeCompare(b.name)),
 		extensions: extensions.extensions
 			.filter((e) => !e.hidden)
 			.map((e) => item(extensionName(e.path), e.resolvedPath || e.path, e.sourceInfo)),
-		skills: skills.skills.map((s) => item(s.name, s.filePath, s.sourceInfo, s.description)),
+		skills: skills.skills.map((s) => ({ ...item(s.name, s.filePath, s.sourceInfo, s.description), tokens: skillCost.get(s.filePath) ?? 0 })),
 		prompts: prompts.prompts.map((p) => item(p.name, p.filePath, p.sourceInfo, p.description)),
 		settingsFiles: {
 			user: join(agentDir, "settings.json"),

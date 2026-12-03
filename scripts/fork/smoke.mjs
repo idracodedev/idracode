@@ -694,10 +694,19 @@ try {
 	for (const s of ['system', 'context', 'tools', 'extensions', 'skills', 'prompts', 'settings']) {
 		if (!sections.includes(s)) { throw new Error('Harness view misses section ' + s + ': ' + JSON.stringify(sections)); }
 	}
+	// Token estimates: the header total, the tools subtotal and one per tool.
+	const totalText = await page.$eval('.hydra-harness .hydra-harness-total', e => e.textContent ?? '');
+	if (!/^~[\d.]+k? tokens each request/.test(totalText)) { throw new Error('Harness total: ' + totalText); }
+	const toolTokens = await page.$$eval('.hydra-harness .hydra-harness-row.tool .hydra-harness-tokens', els => els.map(e => e.textContent));
+	if (toolTokens.length !== toolsBefore.length || !toolTokens.every(t => /^~[\d.]+k?$/.test(t ?? ''))) { throw new Error('Harness tool tokens: ' + JSON.stringify(toolTokens)); }
+	const toolsSubtotal = () => page.$eval('.hydra-harness [data-section="tools"] .hydra-harness-section-head .hydra-harness-tokens', e => e.textContent ?? '');
+	const subtotalBefore = await toolsSubtotal();
 	const bashRow = page.locator('.hydra-harness .hydra-harness-row.tool').filter({ has: page.locator('.hydra-harness-name', { hasText: /^bash$/ }) });
 	await bashRow.locator('input').click();
 	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-harness .hydra-harness-row.tool')].some(r => r.querySelector('.hydra-harness-name')?.textContent === 'bash' && r.classList.contains('inactive')), undefined, { timeout: 5_000 })
 		.catch(async () => { throw new Error('Switching bash off: ' + JSON.stringify(await harnessTools())); });
+	const subtotalAfter = await toolsSubtotal();
+	if (subtotalAfter === subtotalBefore) { throw new Error('Tools subtotal did not drop without bash: ' + subtotalBefore); }
 	await page.click('.hydra-agent .hydra-input');
 	await page.keyboard.type('say harness ok');
 	await page.keyboard.press('Enter');
@@ -759,7 +768,7 @@ try {
 	await page.screenshot({ path: join(out, `harness-defaults-${slug}.png`) });
 	rmSync(userAgentsMd);
 	await runCommand('View: Close All Editors');
-	console.log('HARNESS: tools listed with sources, bash switched off and kept over a reload, saved as and cleared from user defaults, user AGENTS.md created, last request inspected OK |', toolsBefore.map(t => `${t.name}:${t.source}`).join(' '));
+	console.log('HARNESS: tools listed with sources, bash switched off and kept over a reload, saved as and cleared from user defaults, tokens ' + totalText + ' (tools ' + subtotalBefore + ' → ' + subtotalAfter + '), user AGENTS.md created, last request inspected OK |', toolsBefore.map(t => `${t.name}:${t.source}`).join(' '));
 
 	// Checkpoints are saved, so a reopened session can still restore.
 	const checkpointDir = join(userData, 'User', 'globalStorage', 'hydra-checkpoints');
