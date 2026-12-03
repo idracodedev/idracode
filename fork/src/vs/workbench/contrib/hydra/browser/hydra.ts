@@ -23,6 +23,10 @@ export const enum HydraCommands {
 	refreshProjects = 'hydra.refreshProjects',
 	toggleAgentScope = 'hydra.toggleAgentScope',
 	toggleAgentLayout = 'hydra.toggleAgentLayout',
+	showHarness = 'hydra.showHarness',
+	reloadHarness = 'hydra.harness.reload',
+	inspectRequest = 'hydra.harness.inspectRequest',
+	showSystemPrompt = 'hydra.harness.showSystemPrompt',
 }
 
 export const enum HydraSettings {
@@ -44,3 +48,5 @@ export const enum HydraSettings {
 export const HYDRA_AGENT_CONTAINER_ID = 'workbench.view.hydra';
 
 export const HYDRA_PROJECTS_CONTAINER_ID = 'workbench.view.hydraProjects';
+
+export const HYDRA_HARNESS_CONTAINER_ID = 'workbench.view.hydraHarness';

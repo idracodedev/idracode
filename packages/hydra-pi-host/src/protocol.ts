@@ -198,6 +198,54 @@ export interface PackageSearchResult {
 	url: string | undefined;
 }
 
+/** One file or item of an agent's harness, as the Harness view lists it. */
+export interface HarnessItem {
+	name: string;
+	/** The file that defines it; undefined for built-ins. */
+	path?: string;
+	description?: string;
+	/** Where it comes from: `builtin`, `user` (~/.pi/agent), `project` (.pi), a package source, or `idra`. */
+	source: string;
+}
+
+export interface HarnessTool extends HarnessItem {
+	/** Declared to the model (pi's active tools). */
+	active: boolean;
+}
+
+/** Everything that decides how one agent behaves (see `harness`). */
+export interface HarnessInfo {
+	sessionId: string;
+	cwd: string;
+	agentDir: string;
+	/** The system prompt the next turn sends. */
+	systemPrompt: string;
+	/** A SYSTEM.md that replaces pi's default prompt, and APPEND_SYSTEM.md files added to it. */
+	systemPromptFiles: string[];
+	/** AGENTS.md / CLAUDE.md files pi put in the context, outermost first. */
+	contextFiles: string[];
+	tools: HarnessTool[];
+	extensions: HarnessItem[];
+	skills: HarnessItem[];
+	prompts: HarnessItem[];
+	/** pi's settings files and models.json; they may not exist yet. */
+	settingsFiles: { user: string; project: string; models: string };
+	/** Extensions that failed to load and resources pi skipped. */
+	problems: string[];
+	/** Whether a request was sent yet (see `lastRequest`). */
+	hasRequest: boolean;
+	busy: boolean;
+}
+
+/** The last request an agent sent to its model provider. */
+export interface ProviderRequestInfo {
+	/** ISO date. */
+	at: string;
+	model?: ModelRef;
+	/** The provider's request body, pretty-printed. Very long strings are cut. */
+	json: string;
+}
+
 export type HostRequest =
 	| { id: number; method: "hello" }
 	/** BYOK: hand a key to pi for this process only. `null` removes it. Never written to disk by the host. */
@@ -304,7 +352,18 @@ export type HostRequest =
 	 * its branch first with `message`, except on `discard`. Fails while an
 	 * agent still works in it, unless `closeAgents`.
 	 */
-	| { id: number; method: "finishWorktree"; params: { path: string; action: WorktreeAction; message?: string; closeAgents?: boolean } };
+	| { id: number; method: "finishWorktree"; params: { path: string; action: WorktreeAction; message?: string; closeAgents?: boolean } }
+	/** What decides how an agent behaves: prompt, context files, tools, extensions, skills. */
+	| { id: number; method: "harness"; params: { sessionId: string } }
+	/** Which tools are declared to the model, from the next turn on. */
+	| { id: number; method: "setTools"; params: { sessionId: string; active: string[] } }
+	/**
+	 * Load settings, context files, extensions, skills and prompts again (pi's
+	 * /reload), keeping the conversation. Fails while the agent is working.
+	 */
+	| { id: number; method: "reloadHarness"; params: { sessionId: string } }
+	/** The request body of the agent's last model call, if it made one. */
+	| { id: number; method: "lastRequest"; params: { sessionId: string } };
 
 export type HostMethod = HostRequest["method"];
 
@@ -347,6 +406,10 @@ export interface HostResults {
 	worktreeStatus: WorktreeStatus;
 	/** `url`: where to open the pull request, after `push`. */
 	finishWorktree: { summary: string; url?: string };
+	harness: HarnessInfo;
+	setTools: HarnessInfo;
+	reloadHarness: HarnessInfo;
+	lastRequest: { request?: ProviderRequestInfo };
 }
 
 export type HostResponse =
@@ -421,7 +484,11 @@ export type HydraAgentEvent =
 	/** Lines a package shows under `key` near the message box; no `lines` clears them. */
 	| { type: "uiWidget"; key: string; lines?: string[] }
 	/** A package puts `text` in the message box. */
-	| { type: "uiEditorText"; text: string };
+	| { type: "uiEditorText"; text: string }
+	/** The agent sent a request to its model; `lastRequest` has it. */
+	| { type: "providerRequest" }
+	/** The agent's harness changed (tools switched, reloaded). */
+	| { type: "harnessChanged" };
 
 export type UiRequestKind = "confirm" | "select" | "input" | "editor";
 

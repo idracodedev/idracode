@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
-import { IPiHostService, LiveSession } from '../../../../platform/hydra/common/piHost.js';
+import { IPiHostService, LiveSession, SessionInfo } from '../../../../platform/hydra/common/piHost.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { projectOf } from './worktrees.js';
@@ -33,6 +33,10 @@ export interface IHydraAgents {
 	/** Takes a project off the list (it comes back while open or while agents run in it). */
 	removeProject(path: string): void;
 	refresh(): Promise<void>;
+	/** The agent this window's agent view shows. */
+	readonly focused: SessionInfo | undefined;
+	readonly onDidChangeFocused: Event<SessionInfo | undefined>;
+	setFocused(session: SessionInfo | undefined): void;
 }
 
 const PROJECTS_KEY = 'hydra.projects';
@@ -45,6 +49,10 @@ class HydraAgents extends Disposable implements IHydraAgents {
 
 	private readonly _onDidChange = this._register(new Emitter<void>());
 	readonly onDidChange = this._onDidChange.event;
+
+	private readonly _onDidChangeFocused = this._register(new Emitter<SessionInfo | undefined>());
+	readonly onDidChangeFocused = this._onDidChangeFocused.event;
+	private _focused: SessionInfo | undefined;
 
 	private _agents: LiveSession[] = [];
 	private saved: string[];
@@ -80,6 +88,18 @@ class HydraAgents extends Disposable implements IHydraAgents {
 		const here = this.openFolders();
 		const all = [...here, ...this.saved, ...this._agents.map(projectOf)];
 		return [...new Set(all)];
+	}
+
+	get focused(): SessionInfo | undefined {
+		return this._focused;
+	}
+
+	setFocused(session: SessionInfo | undefined): void {
+		const changed = session?.sessionId !== this._focused?.sessionId || session?.model?.id !== this._focused?.model?.id;
+		this._focused = session;
+		if (changed) {
+			this._onDidChangeFocused.fire(session);
+		}
 	}
 
 	isOpenHere(path: string): boolean {

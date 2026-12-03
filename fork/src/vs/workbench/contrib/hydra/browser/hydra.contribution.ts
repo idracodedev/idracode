@@ -29,14 +29,15 @@ import { IEditorService } from '../../../services/editor/common/editorService.js
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { AgentViewPane } from './agentView.js';
 import { ProjectsViewPane } from './projectsView.js';
-import './hydraAgents.js';
+import { HarnessViewPane, openHarnessDocument, reloadHarness } from './harnessView.js';
+import { IHydraAgents } from './hydraAgents.js';
 import './agentChanges.js';
 import './agentChangesEditor.js';
 import './autocomplete.js';
 import './inlineEdit.js';
 import { PiSettingsEditor } from './piSettingsEditor.js';
 import { PiSettingsEditorInput } from './piSettingsEditorInput.js';
-import { HYDRA_AGENT_CONTAINER_ID, HYDRA_PROJECTS_CONTAINER_ID, HydraCommands, HydraSettings } from './hydra.js';
+import { HYDRA_AGENT_CONTAINER_ID, HYDRA_HARNESS_CONTAINER_ID, HYDRA_PROJECTS_CONTAINER_ID, HydraCommands, HydraSettings } from './hydra.js';
 import { DEFAULT_PERMISSION_MODE, PERMISSION_MODES, permissionModeInfo } from './permissionModes.js';
 
 const agentIcon = registerIcon('hydra-agent-view-icon', Codicon.commentDiscussion, localize('hydra.agentIcon', "View icon of the Hydra agent view."));
@@ -129,6 +130,83 @@ registerAction2(class extends Action2 {
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		await accessor.get(IViewsService).getViewWithId<ProjectsViewPane>(ProjectsViewPane.ID)?.refresh();
+	}
+});
+
+// --- harness -------------------------------------------------------------------------------------
+
+const harnessIcon = registerIcon('hydra-harness-view-icon', Codicon.layers, localize('hydra.harnessIcon', "View icon of the Hydra harness view."));
+
+const harnessContainer: ViewContainer = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).registerViewContainer({
+	id: HYDRA_HARNESS_CONTAINER_ID,
+	title: localize2('hydra.harness', "Harness"),
+	icon: harnessIcon,
+	ctorDescriptor: new SyncDescriptor(ViewPaneContainer, [HYDRA_HARNESS_CONTAINER_ID, { mergeViewWithContainerWhenSingleView: true }]),
+	storageId: HYDRA_HARNESS_CONTAINER_ID,
+	hideIfEmpty: true,
+	order: 20,
+}, ViewContainerLocation.Sidebar, { doNotRegisterOpenCommand: true });
+
+Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
+	id: HarnessViewPane.ID,
+	name: localize2('hydra.harness', "Harness"),
+	containerIcon: harnessIcon,
+	containerTitle: harnessContainer.title.value,
+	singleViewPaneContainerTitle: harnessContainer.title.value,
+	ctorDescriptor: new SyncDescriptor(HarnessViewPane),
+	canToggleVisibility: false,
+	canMoveView: true,
+	openCommandActionDescriptor: {
+		id: HydraCommands.showHarness,
+		title: localize2('hydra.showHarness', "Show Harness"),
+		order: 0,
+	},
+}], harnessContainer);
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: HydraCommands.inspectRequest,
+			title: localize2('hydra.inspectRequest', "Inspect Last Model Request"),
+			category,
+			icon: Codicon.json,
+			f1: true,
+			menu: { id: MenuId.ViewTitle, when: ContextKeyExpr.equals('view', HarnessViewPane.ID), group: 'navigation', order: 0 },
+		});
+	}
+	async run(accessor: ServicesAccessor): Promise<void> {
+		await openHarnessDocument(accessor.get(IHydraAgents), accessor.get(IPiHostService), accessor.get(IEditorService), accessor.get(INotificationService), 'last-request.json');
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: HydraCommands.showSystemPrompt,
+			title: localize2('hydra.showSystemPrompt', "Show Agent System Prompt"),
+			category,
+			f1: true,
+		});
+	}
+	async run(accessor: ServicesAccessor): Promise<void> {
+		await openHarnessDocument(accessor.get(IHydraAgents), accessor.get(IPiHostService), accessor.get(IEditorService), accessor.get(INotificationService), 'system-prompt.md');
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: HydraCommands.reloadHarness,
+			title: localize2('hydra.reloadHarness', "Reload Agent Harness"),
+			tooltip: localize('hydra.reloadHarnessTooltip', "Reload settings, extensions, skills, prompts and context files. The conversation stays."),
+			category,
+			icon: Codicon.refresh,
+			f1: true,
+			menu: { id: MenuId.ViewTitle, when: ContextKeyExpr.equals('view', HarnessViewPane.ID), group: 'navigation', order: 1 },
+		});
+	}
+	async run(accessor: ServicesAccessor): Promise<void> {
+		await reloadHarness(accessor.get(IHydraAgents), accessor.get(IPiHostService), accessor.get(INotificationService));
 	}
 });
 

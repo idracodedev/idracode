@@ -394,6 +394,56 @@ describe("PiHost", () => {
 		expect(snapshot.path).toMatch(/notes\.txt$/);
 	});
 
+	it("describes the harness, switches tools, reloads and keeps the last request", async () => {
+		// pi-ai's faux provider builds no request body; report one like Idra's faux does.
+		const { reportPayload } = await import("../src/faux.js");
+		const stream = faux.provider.stream.bind(faux.provider);
+		faux.provider.stream = (m, c, o) => (reportPayload(m, c, o as never), stream(m, c, o));
+		const streamSimple = faux.provider.streamSimple.bind(faux.provider);
+		faux.provider.streamSimple = (m, c, o) => (reportPayload(m, c, o as never), streamSimple(m, c, o));
+		await withExtensions(["read", "bash", "lookup"], packageTools);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		type H = import("../src/protocol.js").HarnessInfo;
+		const before = await call<H>({ method: "harness", params: { sessionId: s.sessionId } });
+		const tools = Object.fromEntries(before.tools.map((t) => [t.name, t]));
+		expect(tools.read).toMatchObject({ active: true, source: "builtin" });
+		expect(tools.bash).toMatchObject({ active: true, source: "builtin" });
+		expect(tools.lookup?.active).toBe(true);
+		expect(before.tools[0]!.source).toBe("builtin");
+		// Idra's own extensions are hidden from the list.
+		expect(before.extensions.map((e) => e.name)).not.toContain("hydra-inspector");
+		expect(before.systemPrompt).toContain("You are a test agent.");
+		expect(before.hasRequest).toBe(false);
+		expect(before.settingsFiles.user).toBe(join(cwd, ".agent", "settings.json"));
+
+		const after = await call<H>({ method: "setTools", params: { sessionId: s.sessionId, active: ["read", "lookup"] } });
+		expect(after.tools.find((t) => t.name === "bash")?.active).toBe(false);
+		expect(eventsFor(s.sessionId)).toContainEqual({ type: "harnessChanged" });
+
+		faux.setResponses([fauxAssistantMessage(fauxText("Hi."))]);
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "hello there" } });
+		await waitForEnd(s.sessionId);
+		const last = await call<{ request?: { json: string; at: string; model?: { id: string } } }>({ method: "lastRequest", params: { sessionId: s.sessionId } });
+		expect(eventsFor(s.sessionId)).toContainEqual({ type: "providerRequest" });
+		expect(last.request?.json).toContain("hello there");
+		expect(last.request?.json).toContain("You are a test agent.");
+		expect(last.request?.model?.id).toBe(model().id);
+		expect((await call<H>({ method: "harness", params: { sessionId: s.sessionId } })).hasRequest).toBe(true);
+
+		const reloaded = await call<H>({ method: "reloadHarness", params: { sessionId: s.sessionId } });
+		// A reload keeps the tools the user switched off.
+		expect(reloaded.tools.find((t) => t.name === "bash")?.active).toBe(false);
+		expect(reloaded.tools.find((t) => t.name === "lookup")?.active).toBe(true);
+	});
+
+	it("records request bodies with huge strings cut", async () => {
+		const { requestInfo } = await import("../src/harness.js");
+		const info = requestInfo({ system: "x".repeat(250_000), n: 1 }, { provider: "p", id: "m" }, new Date(0));
+		expect(info.at).toBe("1970-01-01T00:00:00.000Z");
+		expect(info.json).toContain("[50000 more characters]");
+		expect(JSON.parse(info.json).n).toBe(1);
+	});
+
 	/** The `uiRequest`s so far, once there are at least `count`. */
 	async function uiRequests(sessionId: string, count: number) {
 		for (let i = 0; i < 300; i++) {

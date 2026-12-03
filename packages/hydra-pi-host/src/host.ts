@@ -12,6 +12,7 @@ import type { ChildCallReply, ChildCallRequest, ChildResultNotice } from "./chil
 import { ChildGateServer } from "./childGateHost.js";
 import { enableFaux, FAUX_PROVIDER, type FauxHandle, isFauxEnabled, registerFauxTools } from "./faux.js";
 import { completeFim, supportsFim } from "./fim.js";
+import { describeHarness, recordRequests, requestInfo } from "./harness.js";
 import { createUIContext, type UiQuestion } from "./ui.js";
 import {
 	describeToolCall,
@@ -62,6 +63,7 @@ import {
 	type PackageSearchResult,
 	type PromptContext,
 	type ProviderInfo,
+	type ProviderRequestInfo,
 	PROTOCOL_VERSION,
 	type SavedSession,
 	type SessionInfo,
@@ -136,6 +138,10 @@ export class PiHost {
 	private readonly uiRequests = new Map<string, { sessionId: string; resolve: (value: unknown) => void; event: HydraAgentEvent; seq: number }>();
 	/** Orders pending questions across both maps, for `attachSession`. */
 	private questionSeq = 0;
+	/** Each agent's last model request, for the prompt inspector (see harness.ts). */
+	private readonly lastRequests = new Map<string, { payload: unknown; model: ModelRef | undefined; at: Date; shown?: ProviderRequestInfo }>();
+	/** Tools the user switched off per agent; a reload would switch them back on. */
+	private readonly disabledTools = new Map<string, Set<string>>();
 
 	constructor(
 		private readonly send: Send,
@@ -226,6 +232,32 @@ export class PiHost {
 				return { worktrees: this.worktrees.list(request.params.project) };
 			case "worktreeStatus":
 				return this.worktrees.status(request.params.path);
+			case "harness":
+				return describeHarness(this.get(request.params.sessionId), this.agentDir, this.lastRequests.has(request.params.sessionId));
+			case "setTools": {
+				const session = this.get(request.params.sessionId);
+				const active = new Set(request.params.active);
+				this.disabledTools.set(session.sessionId, new Set(session.getAllTools().map((t) => t.name).filter((n) => !active.has(n))));
+				session.setActiveToolsByName(request.params.active);
+				this.send({ event: "session", sessionId: session.sessionId, data: { type: "harnessChanged" } });
+				return describeHarness(session, this.agentDir, this.lastRequests.has(session.sessionId));
+			}
+			case "reloadHarness": {
+				const session = this.get(request.params.sessionId);
+				await session.reload();
+				const disabled = this.disabledTools.get(session.sessionId);
+				if (disabled?.size) session.setActiveToolsByName(session.getActiveToolNames().filter((n) => !disabled.has(n)));
+				this.send({ event: "session", sessionId: session.sessionId, data: { type: "harnessChanged" } });
+				return describeHarness(session, this.agentDir, this.lastRequests.has(session.sessionId));
+			}
+			case "lastRequest": {
+				this.get(request.params.sessionId);
+				const last = this.lastRequests.get(request.params.sessionId);
+				if (!last) return {};
+				// Formatted once per request: the inspector asks again after every event.
+				last.shown ??= requestInfo(last.payload, last.model, last.at);
+				return { request: last.shown };
+			}
 			case "finishWorktree":
 				return this.finishWorktree(request.params);
 
@@ -566,6 +598,15 @@ export class PiHost {
 			name: "hydra-worktrees",
 			hidden: true,
 			factory: (pi) => registerWorktreeTools(pi, this.worktrees, { sessionId: () => sessionId, inUse: (path) => this.agentsIn(path).length > 0 }),
+		});
+		extensions.push({
+			name: "hydra-inspector",
+			hidden: true,
+			factory: (pi) =>
+				recordRequests(pi, (payload, model) => {
+					this.lastRequests.set(sessionId, { payload, model, at: new Date() });
+					send({ type: "providerRequest" });
+				}),
 		});
 		if (this.faux) extensions.push({ name: "hydra-faux-tools", hidden: true, factory: (pi) => registerFauxTools(pi, cwd) });
 		const settingsManager = this.options.settingsManager;
@@ -1052,6 +1093,8 @@ export class PiHost {
 		this.declineApprovals(sessionId);
 		this.dismissUi(sessionId);
 		this.sessions.delete(sessionId);
+		this.lastRequests.delete(sessionId);
+		this.disabledTools.delete(sessionId);
 		this.send({ event: "agents" });
 		entry.gate?.dispose();
 		for (const [id, call] of this.childCalls) if (call.sessionId === sessionId) this.childCalls.delete(id);

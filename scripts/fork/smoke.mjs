@@ -678,6 +678,57 @@ try {
 		.catch(async () => { throw new Error('The merged worktree agent is still listed: ' + JSON.stringify(await projectRows())); });
 	console.log('WORKTREE: own worktree on, agent on its branch, listed under its project, merged back OK');
 
+	// Harness view: the focused agent's tools (switchable), files and settings,
+	// a reload that keeps the chat, and the exact request it last sent.
+	await page.click('.hydra-agent .hydra-input');
+	await page.keyboard.type('say harness start');
+	await page.keyboard.press('Enter');
+	await page.waitForFunction(() => !document.querySelector('.hydra-agent .hydra-stop:not([hidden])'), undefined, { timeout: 30_000 });
+	await runCommand('Show Harness');
+	await page.waitForSelector('.hydra-harness .hydra-harness-row.tool', { timeout: 15_000 })
+		.catch(async () => { throw new Error('Harness view shows no tools: ' + await page.$eval('.hydra-harness', e => e.textContent).catch(() => 'no view')); });
+	const harnessTools = () => page.$$eval('.hydra-harness .hydra-harness-row.tool', rows => rows.map(r => ({ name: r.querySelector('.hydra-harness-name')?.textContent ?? '', on: r.querySelector('input')?.checked ?? false, source: r.querySelector('.hydra-harness-source')?.textContent ?? '' })));
+	const toolsBefore = await harnessTools();
+	if (!toolsBefore.some(t => t.name === 'bash' && t.on && t.source === 'builtin') || !toolsBefore.some(t => t.name === 'read' && t.on)) { throw new Error('Harness tools: ' + JSON.stringify(toolsBefore)); }
+	const sections = await page.$$eval('.hydra-harness .hydra-harness-section', els => els.map(e => e.dataset.section));
+	for (const s of ['system', 'context', 'tools', 'extensions', 'skills', 'prompts', 'settings']) {
+		if (!sections.includes(s)) { throw new Error('Harness view misses section ' + s + ': ' + JSON.stringify(sections)); }
+	}
+	const bashRow = page.locator('.hydra-harness .hydra-harness-row.tool').filter({ has: page.locator('.hydra-harness-name', { hasText: /^bash$/ }) });
+	await bashRow.locator('input').click();
+	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-harness .hydra-harness-row.tool')].some(r => r.querySelector('.hydra-harness-name')?.textContent === 'bash' && r.classList.contains('inactive')), undefined, { timeout: 5_000 })
+		.catch(async () => { throw new Error('Switching bash off: ' + JSON.stringify(await harnessTools())); });
+	await page.click('.hydra-agent .hydra-input');
+	await page.keyboard.type('say harness ok');
+	await page.keyboard.press('Enter');
+	await page.waitForFunction(() => !document.querySelector('.hydra-agent .hydra-stop:not([hidden])'), undefined, { timeout: 30_000 });
+	await page.waitForTimeout(400);
+	await runCommand('Hydra: Inspect Last Model Request');
+	await page.waitForFunction(() => /"messages"/.test(document.querySelector('.editor-group-container.active .monaco-editor .view-lines')?.textContent ?? ''), undefined, { timeout: 10_000 })
+		.catch(async () => { throw new Error('The request inspector shows no request body: ' + await page.$eval('.editor-group-container.active', e => e.textContent?.slice(0, 400)).catch(() => 'no editor')); });
+	// The prompt is far down the body; find it with the editor's Find widget.
+	await page.click('.editor-group-container.active .monaco-editor .view-lines');
+	await page.keyboard.press('Meta+F');
+	await page.waitForSelector('.editor-group-container.active .find-widget.visible', { timeout: 5_000 });
+	await page.keyboard.type('say harness ok');
+	await page.waitForTimeout(500);
+	const found = await page.$eval('.editor-group-container.active .find-widget .matchesCount', e => e.textContent ?? '');
+	if (!/^1 of/.test(found)) { throw new Error('The inspected request lacks the last prompt: ' + found); }
+	await page.keyboard.press('Escape');
+	const requestTab = await page.$eval('.editor-group-container.active .tab.active', e => e.textContent ?? '');
+	if (!requestTab.includes('last-request.json')) { throw new Error('Inspector tab: ' + requestTab); }
+	await page.screenshot({ path: join(out, `harness-${slug}.png`) });
+	// Reload keeps the chat and the switched-off tool.
+	await runCommand('Hydra: Reload Agent Harness');
+	await page.waitForTimeout(1_000);
+	const toolsAfter = await harnessTools();
+	if (!toolsAfter.some(t => t.name === 'bash' && !t.on)) { throw new Error('Reload switched bash back on: ' + JSON.stringify(toolsAfter)); }
+	if (!/say harness ok/.test(await page.$eval('.hydra-agent .hydra-transcript', el => el.textContent ?? ''))) { throw new Error('Reloading the harness lost the chat'); }
+	await bashRow.locator('input').click();
+	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-harness .hydra-harness-row.tool')].some(r => r.querySelector('.hydra-harness-name')?.textContent === 'bash' && !r.classList.contains('inactive')), undefined, { timeout: 5_000 });
+	await runCommand('View: Close All Editors');
+	console.log('HARNESS: tools listed with sources, bash switched off and kept over a reload, last request inspected OK |', toolsBefore.map(t => `${t.name}:${t.source}`).join(' '));
+
 	// Checkpoints are saved, so a reopened session can still restore.
 	const checkpointDir = join(userData, 'User', 'globalStorage', 'hydra-checkpoints');
 	let saved = [];

@@ -62,10 +62,12 @@ export function enableFaux(runtime: ModelRuntime, options: { tokensPerSecond?: n
 		getModels: () => provider.getModels(),
 		stream: (model, context, opts) => {
 			refill();
+			reportPayload(model, context, opts);
 			return provider.stream(model, context, opts);
 		},
 		streamSimple: (model, context, opts) => {
 			refill();
+			reportPayload(model, context, opts);
 			return provider.streamSimple(model, context, opts);
 		},
 	});
@@ -74,6 +76,26 @@ export function enableFaux(runtime: ModelRuntime, options: { tokensPerSecond?: n
 			runtime.unregisterProvider(FAUX_PROVIDER);
 		},
 	};
+}
+
+/**
+ * Real providers hand their request body to `onPayload` (pi's
+ * `before_provider_request`); the faux one builds none. Report one shaped
+ * like a chat request, so the prompt inspector has something to show.
+ */
+export function reportPayload(
+	model: { id: string },
+	context: { systemPrompt?: string; messages: unknown[]; tools?: { name: string; description?: string; parameters?: unknown }[] },
+	opts: { onPayload?: (payload: unknown, model: never) => unknown } | undefined,
+): void {
+	if (!opts?.onPayload) return;
+	const payload = {
+		model: model.id,
+		system: context.systemPrompt,
+		messages: context.messages,
+		tools: context.tools?.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+	};
+	void Promise.resolve(opts.onPayload(payload, model as never)).catch(() => undefined);
 }
 
 export const FAUX_NOTE_TOOL = "faux_note";

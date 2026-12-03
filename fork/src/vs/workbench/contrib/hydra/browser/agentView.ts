@@ -70,7 +70,15 @@ export class AgentViewPane extends ViewPane {
 	private modeButton!: HTMLButtonElement;
 	private stopButton!: HTMLButtonElement;
 
-	private session: SessionInfo | undefined;
+	private _session: SessionInfo | undefined;
+	/** The agent shown; the Harness view follows it. */
+	private get session(): SessionInfo | undefined {
+		return this._session;
+	}
+	private set session(value: SessionInfo | undefined) {
+		this._session = value;
+		this.hydraAgents.setFocused(value);
+	}
 	/** Provider display names from pi ("OpenAI Codex"), for the model label. */
 	private readonly providerNames = new Map<string, string>();
 	private busy = false;
