@@ -119,7 +119,9 @@ export interface OpenedSession extends SessionInfo {
 export type HistoryItem =
 	| { kind: "user"; text: string }
 	| { kind: "assistant"; text: string }
-	| { kind: "tool"; toolCallId: string; toolName: string; args: unknown; isError: boolean };
+	| { kind: "tool"; toolCallId: string; toolName: string; args: unknown; isError: boolean }
+	/** Earlier messages were summarized here; `tokensBefore` is how full the context was. */
+	| { kind: "compaction"; tokensBefore: number };
 
 /** A span of code the user pasted into the composer, shown there as `@path:start-end`. */
 export interface CodeReference {
@@ -400,7 +402,15 @@ export type HostRequest =
 	/** The request body of the agent's last model call, if it made one. */
 	| { id: number; method: "lastRequest"; params: { sessionId: string } }
 	/** What the agent has cost so far and how full its context is. */
-	| { id: number; method: "usage"; params: { sessionId: string } };
+	| { id: number; method: "usage"; params: { sessionId: string } }
+	/**
+	 * Summarizes the conversation so far to free up context (pi's /compact).
+	 * Stops the agent first if it is working. `instructions` says what the
+	 * summary should keep. Progress also arrives as `compaction` events.
+	 */
+	| { id: number; method: "compact"; params: { sessionId: string; instructions?: string } }
+	/** Turns pi's automatic compaction on or off, in the user's pi settings. */
+	| { id: number; method: "setAutoCompaction"; params: { sessionId: string; enabled: boolean } };
 
 export type HostMethod = HostRequest["method"];
 
@@ -449,6 +459,8 @@ export interface HostResults {
 	saveDefaultTools: HarnessInfo;
 	lastRequest: { request?: ProviderRequestInfo };
 	usage: SessionUsage;
+	compact: { tokensBefore: number; tokensAfter?: number };
+	setAutoCompaction: Record<string, never>;
 }
 
 /**
@@ -463,6 +475,8 @@ export interface SessionUsage {
 	subscription: boolean;
 	/** How full the context is; `tokens` is null when unknown (right after a compaction). */
 	context?: { tokens: number | null; window: number; percent: number | null };
+	/** Whether pi compacts on its own when the context gets full. */
+	autoCompaction: boolean;
 }
 
 export type HostResponse =
@@ -486,7 +500,20 @@ export type HydraAgentEvent =
 	| { type: "assistantEnd"; stopReason: string | undefined; errorMessage: string | undefined }
 	| { type: "queue"; steering: string[]; followUp: string[] }
 	| { type: "retry"; attempt: number; maxAttempts: number; delayMs: number; errorMessage: string }
-	| { type: "compaction"; phase: "start" | "end"; reason: string }
+	/**
+	 * `reason`: manual, threshold (the context got full) or overflow (the
+	 * model refused a request that was too long). On `end`, `tokensBefore`
+	 * is set when it succeeded, `error` when it failed.
+	 */
+	| {
+			type: "compaction";
+			phase: "start" | "end";
+			reason: string;
+			tokensBefore?: number;
+			tokensAfter?: number;
+			aborted?: boolean;
+			error?: string;
+	  }
 	/**
 	 * The agent wants to run a shell command, or a tool a pi package added,
 	 * and waits for `answerApproval` (in every permission mode but `full`).

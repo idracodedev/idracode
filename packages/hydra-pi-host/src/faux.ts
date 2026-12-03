@@ -142,6 +142,12 @@ export function registerFauxTools(pi: ExtensionAPI, cwd: string): void {
 
 /** One scripted turn: read the file the user mentioned, then talk about it. */
 export function respond(context: Context): AssistantMessage {
+	// pi's compaction asks for a summary of the conversation: answer with text, never a tool call.
+	const first = context.messages[0] as { role: string; content?: unknown } | undefined;
+	const system = context.systemPrompt ?? (first?.role === "system" && typeof first.content === "string" ? first.content : "");
+	if (system.startsWith("You are a context summarization assistant")) {
+		return fauxAssistantMessage(fauxText("## Goal\nThe user asked about files in the workspace.\n\n## Progress\nAnswered from the files read."));
+	}
 	const last = context.messages.at(-1);
 	if (last?.role === "toolResult") {
 		const text = textOf(last);

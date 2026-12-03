@@ -52,7 +52,7 @@ describe("PiHost", () => {
 	let worktreeRoot: string;
 	let nextId = 1;
 
-	const settings = () => SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } });
+	const settings = () => SettingsManager.inMemory({ compaction: { enabled: false, keepRecentTokens: 1 }, retry: { enabled: false } });
 
 	beforeEach(async () => {
 		faux = fauxProvider({ tokensPerSecond: 10_000 });
@@ -147,6 +147,28 @@ describe("PiHost", () => {
 		expect(after.tokens.total).toBeGreaterThan(0);
 		expect(after.context?.window).toBeGreaterThan(0);
 		expect(after.context?.tokens).toBeGreaterThan(0);
+	});
+
+	it("compacts on request, marks it in the history and toggles auto-compaction", async () => {
+		faux.setResponses([fauxAssistantMessage("First answer."), fauxAssistantMessage("Second answer."), fauxAssistantMessage("Summary: the user asked twice."), fauxAssistantMessage("Summary of the split turn.")]);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		for (const [i, text] of ["first question", "second question"].entries()) {
+			await call({ method: "prompt", params: { sessionId: s.sessionId, text } });
+			for (let t = 0; t < 200 && eventsFor(s.sessionId).filter((e) => e.type === "agentEnd").length <= i; t++) await new Promise((r) => setTimeout(r, 10));
+		}
+		const result = await call<{ tokensBefore: number }>({ method: "compact", params: { sessionId: s.sessionId, instructions: "keep the questions" } });
+		expect(result.tokensBefore).toBeGreaterThan(0);
+		const end = eventsFor(s.sessionId).find((e) => e.type === "compaction" && e.phase === "end");
+		expect(end).toMatchObject({ reason: "manual", tokensBefore: result.tokensBefore });
+		const opened = await call<{ history: { kind: string }[] }>({ method: "attachSession", params: { sessionId: s.sessionId } });
+		// The transcript keeps what was summarized, with the marker after it.
+		expect(opened.history.map((h) => h.kind)).toEqual(["user", "assistant", "user", "assistant", "compaction"]);
+
+		type U = import("../src/protocol.js").SessionUsage;
+		const on = await call<U>({ method: "usage", params: { sessionId: s.sessionId } });
+		await call({ method: "setAutoCompaction", params: { sessionId: s.sessionId, enabled: !on.autoCompaction } });
+		const off = await call<U>({ method: "usage", params: { sessionId: s.sessionId } });
+		expect(off.autoCompaction).toBe(!on.autoCompaction);
 	});
 
 	it("reports tool calls with their results", async () => {

@@ -1003,6 +1003,37 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
+	padding: 2px 4px;
+	margin: -2px -4px;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.hydra-agent .hydra-usage-context:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+.hydra-agent .hydra-usage-context:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 0;
+}
+.hydra-agent .hydra-compaction {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 14px 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	white-space: nowrap;
+}
+.hydra-agent .hydra-compaction::before,
+.hydra-agent .hydra-compaction::after {
+	content: '';
+	flex: 1;
+	border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground));
+	opacity: 0.6;
 }
 .hydra-agent .hydra-usage-meter {
 	position: relative;

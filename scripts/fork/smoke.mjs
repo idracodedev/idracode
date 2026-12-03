@@ -35,6 +35,8 @@ writeFileSync(join(userData, 'User', 'settings.json'), JSON.stringify({
 // a fake provider that thinks, reads a file and answers, so a real turn runs.
 const agentDir = join(userData, 'pi-agent');
 mkdirSync(agentDir, { recursive: true });
+// Keep almost nothing verbatim on compaction, so the short smoke chat has something to summarize.
+writeFileSync(join(agentDir, 'settings.json'), JSON.stringify({ compaction: { keepRecentTokens: 1 } }));
 // Agents' git worktrees go here, not to ~/.hydra/worktrees. The workspace is
 // a git repository, so a new agent can get one.
 const worktreeRoot = join(userData, 'worktrees');
@@ -117,6 +119,32 @@ try {
 		throw new Error('Expected the answer rendered as markdown, got ' + JSON.stringify(turn.markdown));
 	}
 	console.log('AGENT TURN: read step + streamed markdown answer OK');
+
+	// The context meter opens a menu: compact now (with what to keep), or turn auto-compaction off and on.
+	const piSettings = () => { try { return JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8')); } catch { return {}; } };
+	const contextMenu = async (item) => {
+		await page.click('.hydra-agent .hydra-agent-bar .hydra-usage-context');
+		await page.waitForSelector('.quick-input-widget input', { state: 'visible' });
+		await page.keyboard.type(item);
+		await page.waitForTimeout(300);
+		await page.keyboard.press('Enter');
+	};
+	await contextMenu('Compact Now');
+	await page.waitForFunction(() => /What should the summary keep/.test(document.querySelector('.quick-input-widget')?.textContent ?? ''), undefined, { timeout: 5_000 });
+	await page.keyboard.type('keep the file names');
+	await page.keyboard.press('Enter');
+	await page.waitForSelector('.hydra-agent .hydra-transcript .hydra-compaction', { timeout: 20_000 })
+		.catch(async () => { throw new Error('No compaction marker: ' + await page.$eval('.hydra-agent .hydra-transcript', e => e.innerText.slice(-400))); });
+	console.log('COMPACTION:', await page.$eval('.hydra-agent .hydra-transcript .hydra-compaction', e => e.textContent));
+	await page.screenshot({ path: join(out, `agent-compacted-${slug}.png`) });
+	await contextMenu('Auto-Compaction');
+	for (let i = 0; i < 20 && piSettings().compaction?.enabled !== false; i++) { await page.waitForTimeout(200); }
+	if (piSettings().compaction?.enabled !== false) { throw new Error('Auto-compaction was not turned off: ' + JSON.stringify(piSettings())); }
+	await page.waitForFunction(() => /Auto-compaction is off/.test(document.querySelector('.hydra-agent .hydra-usage-context')?.title ?? ''), undefined, { timeout: 5_000 });
+	await contextMenu('Turn On Auto-Compaction');
+	for (let i = 0; i < 20 && piSettings().compaction?.enabled !== true; i++) { await page.waitForTimeout(200); }
+	if (piSettings().compaction?.enabled !== true) { throw new Error('Auto-compaction was not turned back on'); }
+	console.log('AUTO-COMPACTION: off and on again OK');
 
 	// Paths in the transcript are links: inline code in the answer, the read step's file and a
 	// markdown link. Cmd+E makes the agent fill the window; a file link brings the editor in beside it.

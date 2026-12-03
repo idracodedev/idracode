@@ -259,6 +259,16 @@ export class PiHost {
 			}
 			case "usage":
 				return this.usage(this.get(request.params.sessionId));
+			case "compact": {
+				const result = await this.get(request.params.sessionId).compact(request.params.instructions?.trim() || undefined);
+				return {
+					tokensBefore: result.tokensBefore,
+					...(result.estimatedTokensAfter !== undefined ? { tokensAfter: result.estimatedTokensAfter } : {}),
+				};
+			}
+			case "setAutoCompaction":
+				this.get(request.params.sessionId).setAutoCompactionEnabled(request.params.enabled);
+				return {};
 			case "lastRequest": {
 				this.get(request.params.sessionId);
 				const last = this.lastRequests.get(request.params.sessionId);
@@ -564,7 +574,7 @@ export class PiHost {
 		const saved = sessionManager.buildSessionContext().model;
 		const { model, notice } = await this.pickModel(saved ? { provider: saved.provider, id: saved.modelId } : undefined);
 		const session = await this.startSession(sessionManager.getCwd(), sessionManager, model);
-		return { ...this.sessionInfo(session), ...(notice ? { notice } : {}), history: toHistory(session.messages) };
+		return { ...this.sessionInfo(session), ...(notice ? { notice } : {}), history: transcriptOf(session) };
 	}
 
 	/** An open session as the workbench redraws it: transcript, whether it is working, and its unanswered questions. */
@@ -574,7 +584,7 @@ export class PiHost {
 			.filter((p) => p.sessionId === sessionId)
 			.sort((a, b) => a.seq - b.seq)
 			.map((p) => p.event);
-		return { ...this.sessionInfo(session), history: toHistory(session.messages), busy: session.isStreaming, pending };
+		return { ...this.sessionInfo(session), history: transcriptOf(session), busy: session.isStreaming, pending };
 	}
 
 	private async startSession(cwd: string, sessionManager: SessionManager, model: Model<any>): Promise<AgentSession> {
@@ -939,6 +949,7 @@ export class PiHost {
 			cost: stats.cost,
 			tokens: { ...stats.tokens },
 			subscription,
+			autoCompaction: session.autoCompactionEnabled,
 			...(context ? { context: { tokens: context.tokens, window: context.contextWindow, percent: context.percent } } : {}),
 		};
 	}
@@ -947,7 +958,7 @@ export class PiHost {
 	private liveSession(session: AgentSession): LiveSession {
 		const sessionId = session.sessionId;
 		const waiting = [...this.approvals.values(), ...this.uiRequests.values()].filter((p) => p.sessionId === sessionId).length;
-		const first = toHistory(session.messages).find((h) => h.kind === "user");
+		const first = transcriptOf(session).find((h) => h.kind === "user");
 		const title = session.sessionManager.getSessionName() || (first?.kind === "user" ? first.text : "");
 		return { ...this.sessionInfo(session), title, busy: session.isStreaming, waiting };
 	}
@@ -1181,11 +1192,27 @@ async function sessionCwd(path: string): Promise<string | undefined> {
 	}
 }
 
+/**
+ * The whole conversation as the user saw it, from the session's branch rather
+ * than the model's context: messages a compaction summarized stay visible,
+ * with a marker where it happened.
+ */
+function transcriptOf(session: AgentSession): HistoryItem[] {
+	const messages: unknown[] = [];
+	for (const entry of session.sessionManager.getBranch()) {
+		if (entry.type === "message") messages.push(entry.message);
+		else if (entry.type === "compaction") messages.push({ role: "compactionSummary", tokensBefore: entry.tokensBefore });
+	}
+	return toHistory(messages);
+}
+
 export function toHistory(messages: readonly unknown[]): HistoryItem[] {
 	const items: HistoryItem[] = [];
 	const tools = new Map<string, Extract<HistoryItem, { kind: "tool" }>>();
-	for (const message of messages as { role?: string; content?: unknown; toolCallId?: string; isError?: boolean }[]) {
-		if (message.role === "user") {
+	for (const message of messages as { role?: string; content?: unknown; toolCallId?: string; isError?: boolean; tokensBefore?: number }[]) {
+		if (message.role === "compactionSummary") {
+			items.push({ kind: "compaction", tokensBefore: message.tokensBefore ?? 0 });
+		} else if (message.role === "user") {
 			const text = stripContext(typeof message.content === "string" ? message.content : textOf(message));
 			if (text) items.push({ kind: "user", text });
 		} else if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -1356,7 +1383,15 @@ export function translate(event: AgentSessionEvent): HydraAgentEvent | undefined
 		case "compaction_start":
 			return { type: "compaction", phase: "start", reason: event.reason };
 		case "compaction_end":
-			return { type: "compaction", phase: "end", reason: event.reason };
+			return {
+				type: "compaction",
+				phase: "end",
+				reason: event.reason,
+				...(event.result ? { tokensBefore: event.result.tokensBefore } : {}),
+				...(event.result?.estimatedTokensAfter !== undefined ? { tokensAfter: event.result.estimatedTokensAfter } : {}),
+				...(event.aborted ? { aborted: true } : {}),
+				...(event.errorMessage ? { error: event.errorMessage } : {}),
+			};
 		default:
 			return undefined;
 	}

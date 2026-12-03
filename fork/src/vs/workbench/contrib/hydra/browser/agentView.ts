@@ -73,6 +73,10 @@ export class AgentViewPane extends ViewPane {
 	/** What the open agent has cost and how full its context is, in the bar above the chat. */
 	private usage!: HTMLElement;
 	private usageScheduler: RunOnceScheduler | undefined;
+	/** The last usage shown, for the context menu's auto-compaction toggle. */
+	private lastUsage: SessionUsage | undefined;
+	/** "Compacting context…", until the compaction ends. */
+	private compactingNotice: HTMLElement | undefined;
 
 	private _session: SessionInfo | undefined;
 	/** The agent shown; the Harness view follows it. */
@@ -219,6 +223,12 @@ export class AgentViewPane extends ViewPane {
 		this.usage = append(bar, $('span.hydra-usage', { role: 'status' }));
 		this.usage.hidden = true;
 		this.usageScheduler = this._register(new RunOnceScheduler(() => void this.updateUsage(), 300));
+		// The meter is redrawn on every update, so listen on its container.
+		this._register(addDisposableListener(this.usage, EventType.CLICK, e => {
+			if ((e.target as HTMLElement).closest('.hydra-usage-context')) {
+				void this.showContextMenu();
+			}
+		}));
 		this.stopButton = append(meta, $('button.hydra-stop', { type: 'button' })) as HTMLButtonElement;
 		this.stopButton.textContent = localize('hydra.stop', "Stop");
 		this.stopButton.hidden = true;
@@ -403,6 +413,7 @@ export class AgentViewPane extends ViewPane {
 		if (this.session?.sessionId !== session.sessionId) {
 			return; // switched agents meanwhile
 		}
+		this.lastUsage = usage;
 		this.usage.hidden = false;
 		clearNode(this.usage);
 		const cost = append(this.usage, $('span.hydra-usage-cost'));
@@ -419,7 +430,7 @@ export class AgentViewPane extends ViewPane {
 		cost.setAttribute('aria-label', costLine);
 		const ctx = usage.context;
 		if (ctx) {
-			const context = append(this.usage, $('span.hydra-usage-context'));
+			const context = append(this.usage, $('button.hydra-usage-context', { type: 'button' }));
 			const meter = append(context, $('span.hydra-usage-meter'));
 			const fill = append(meter, $('span.hydra-usage-fill'));
 			const used = ctx.tokens ?? 0;
@@ -427,11 +438,62 @@ export class AgentViewPane extends ViewPane {
 			fill.style.width = `${Math.round(share * 100)}%`;
 			context.classList.toggle('full', share >= 0.8);
 			append(context, $('span.hydra-usage-label')).textContent = `${ctx.tokens === null ? '?' : formatTokens(used)} / ${formatTokens(ctx.window)}`;
-			context.title = ctx.tokens === null
-				? localize('hydra.usageContextAfterCompaction', "The context size is known again after the next reply ({0} window)", formatTokens(ctx.window))
-				: localize('hydra.usageContextTitle', "Context: {0} of {1} tokens ({2}%)", used.toLocaleString(), ctx.window.toLocaleString(), percent(used, ctx.window));
+			context.title = [
+				ctx.tokens === null
+					? localize('hydra.usageContextAfterCompaction', "The context size is known again after the next reply ({0} window)", formatTokens(ctx.window))
+					: localize('hydra.usageContextTitle', "Context: {0} of {1} tokens ({2}%)", used.toLocaleString(), ctx.window.toLocaleString(), percent(used, ctx.window)),
+				usage.autoCompaction
+					? localize('hydra.usageAutoOn', "Compacts automatically when full. Click to compact now or change this.")
+					: localize('hydra.usageAutoOff', "Auto-compaction is off. Click to compact now or turn it on."),
+			].join('\n');
 			context.setAttribute('aria-label', context.title);
 		}
+	}
+
+	/** Compact now, or turn pi's automatic compaction on or off. */
+	private async showContextMenu(): Promise<void> {
+		const session = this.session;
+		if (!session) {
+			return;
+		}
+		const auto = this.lastUsage?.autoCompaction ?? true;
+		type Item = IQuickPickItem & { run: () => Promise<void> };
+		const items: Item[] = [
+			{
+				label: localize('hydra.compactNow', "Compact Now..."),
+				detail: localize('hydra.compactNowDetail', "Summarize the conversation so far to free up context. Stops the agent if it is working."),
+				run: () => this.compact(session),
+			},
+			{
+				label: auto ? localize('hydra.autoCompactOff', "Turn Off Auto-Compaction") : localize('hydra.autoCompactOn', "Turn On Auto-Compaction"),
+				detail: auto
+					? localize('hydra.autoCompactOffDetail', "Pi compacts on its own when the context is nearly full. Applies to all agents.")
+					: localize('hydra.autoCompactOnDetail', "Let pi compact on its own when the context is nearly full. Applies to all agents."),
+				run: async () => {
+					await this.piHost.call('setAutoCompaction', { sessionId: session.sessionId, enabled: !auto });
+					this.usageScheduler?.schedule(0);
+				},
+			},
+		];
+		const picked = await this.quickInput.pick(items, { placeHolder: localize('hydra.contextMenu', "Context") });
+		try {
+			await picked?.run();
+		} catch (err) {
+			this.notificationService.error(err instanceof Error ? err.message : String(err));
+		}
+	}
+
+	/** Asks what the summary should keep, then compacts; the transcript notes the result from the events. */
+	private async compact(session: SessionInfo): Promise<void> {
+		const instructions = await this.quickInput.input({
+			title: localize('hydra.compactTitle', "Compact Context"),
+			prompt: localize('hydra.compactPrompt', "What should the summary keep? Optional; press Enter to compact."),
+			placeHolder: localize('hydra.compactPlaceholder', "e.g. keep the API design decisions"),
+		});
+		if (instructions === undefined) {
+			return; // cancelled
+		}
+		await this.piHost.call('compact', { sessionId: session.sessionId, instructions });
 	}
 
 	/** Tells the host what the agent may do without asking, and shows the mode in the composer. */
@@ -1032,6 +1094,9 @@ export class AgentViewPane extends ViewPane {
 					this.appendProse(item.text);
 					this.endProse();
 					break;
+				case 'compaction':
+					this.appendCompaction(item.tokensBefore);
+					break;
 				case 'tool': {
 					const row = this.appendStep(item.toolName, item.args);
 					row.classList.toggle('error', item.isError);
@@ -1214,7 +1279,20 @@ export class AgentViewPane extends ViewPane {
 				break;
 			case 'compaction':
 				if (event.phase === 'start') {
-					this.appendNotice(localize('hydra.compacting', "Compacting context…"));
+					this.compactingNotice = this.appendNotice(event.reason === 'manual'
+						? localize('hydra.compacting', "Compacting context…")
+						: localize('hydra.compactingAuto', "The context is nearly full. Compacting…"));
+					break;
+				}
+				// The result replaces the progress line.
+				this.compactingNotice?.remove();
+				this.compactingNotice = undefined;
+				if (event.error) {
+					this.appendError(localize('hydra.compactFailed', "Compaction failed: {0}", event.error.replace(/^Compaction failed:\s*/i, '')));
+				} else if (event.aborted) {
+					this.appendNotice(localize('hydra.compactStopped', "Compaction stopped."));
+				} else if (event.tokensBefore !== undefined) {
+					this.appendCompaction(event.tokensBefore, event.tokensAfter);
 				}
 				break;
 		}
@@ -1313,11 +1391,23 @@ export class AgentViewPane extends ViewPane {
 		this.scrollToEnd(true);
 	}
 
-	private appendNotice(text: string): void {
-		append(this.transcript, $('p.hydra-notice')).textContent = text;
+	/** A divider where earlier messages were summarized; the model sees only the summary above it. */
+	private appendCompaction(tokensBefore: number, tokensAfter?: number): void {
+		this.endProse();
+		const row = append(this.transcript, $('.hydra-compaction', { role: 'separator' }));
+		row.textContent = tokensAfter !== undefined
+			? localize('hydra.compactedTo', "Compacted {0} tokens to about {1}", formatTokens(tokensBefore), formatTokens(tokensAfter))
+			: localize('hydra.compacted', "Compacted {0} tokens of earlier conversation", formatTokens(tokensBefore));
+		row.title = localize('hydra.compactedTitle', "The agent sees a summary of what came before this line.");
+	}
+
+	private appendNotice(text: string): HTMLElement {
+		const notice = append(this.transcript, $('p.hydra-notice'));
+		notice.textContent = text;
 		this.endProse();
 		this.steps = undefined;
 		this.scrollToEnd();
+		return notice;
 	}
 
 	private appendError(message: string): void {
