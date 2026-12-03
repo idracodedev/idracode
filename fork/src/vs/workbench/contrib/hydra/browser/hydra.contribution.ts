@@ -477,12 +477,11 @@ registerAction2(class extends Action2 {
 			id: HydraCommands.toggleAgentLayout,
 			title: localize2('hydra.toggleAgentLayout', "Toggle Agent View and Code View"),
 			category,
-			icon: Codicon.screenFull,
-			toggled: { condition: AuxiliaryBarMaximizedContext, icon: Codicon.screenNormal, title: localize('hydra.showCode', "Show Code") },
+			toggled: AuxiliaryBarMaximizedContext,
 			f1: true,
 			// Takes Cmd+E from "Find With Selection" (still in the Command Palette and rebindable).
 			keybinding: { primary: KeyMod.CtrlCmd | KeyCode.KeyE, weight: KeybindingWeight.WorkbenchContrib + 100 },
-			menu: { id: MenuId.ViewTitle, when: ContextKeyExpr.equals('view', AgentViewPane.ID), group: 'navigation', order: 0.75 },
+			// No button: the secondary side bar's own Maximize button does the same.
 		});
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {

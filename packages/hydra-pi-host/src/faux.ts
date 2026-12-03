@@ -257,7 +257,7 @@ function describe(toolCallId: string, text: string, messages: Message[]): string
 				return [
 					`\`${path}\` describes **${json.name}**${json.description ? `. ${json.description}` : "."}`,
 					facts.map((f) => `- ${f}`).join("\n"),
-					`It starts like this ([open it](${path}:1)):\n\n${excerpt}`,
+					`It starts like this ([open it](${path}:2–4)):\n\n${excerpt}`,
 				].join("\n\n");
 			}
 		} catch {

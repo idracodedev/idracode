@@ -139,6 +139,9 @@ try {
 	await waitLayout(l => l.editor === 0, 'Cmd+E did not go back to the agent');
 	await page.click('.hydra-agent .hydra-prose a');
 	await waitLayout(l => l.editor > 200 && l.agent > 200, 'A markdown file link did not open the editor');
+	// Its target is a range (package.json:2–4): the lines are selected.
+	await page.waitForFunction(() => /Ln 4,.*selected/.test(document.querySelector('#status\\.editor\\.selection')?.textContent ?? ''), undefined, { timeout: 5_000 })
+		.catch(async () => { throw new Error('Range link did not select lines 2–4: ' + await page.$eval('#status\\.editor\\.selection', el => el.textContent).catch(() => 'no status')); });
 	await page.keyboard.press('Meta+E');
 	await waitLayout(l => l.editor === 0, 'Cmd+E did not go back to the agent (2)');
 	await page.keyboard.press('Meta+E');

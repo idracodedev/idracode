@@ -15,13 +15,15 @@ export interface FileRef {
 	readonly uri: URI;
 	readonly line?: number;
 	readonly column?: number;
+	/** Last line of a range such as `:69-75`, selected when the file opens. */
+	readonly endLine?: number;
 }
 
 /** CSS class of an element that opens a file when clicked; `data-uri`, `data-line`, `data-column` say where. */
 export const FILE_LINK_CLASS = 'hydra-file-link';
 
-// path, path:12, path:12:3, path:12-20 (a range: opens at its start), path#L12, path#L12C3
-const REF = /^(.+?)(?::(\d+)(?::(\d+)|-\d+)?|#L(\d+)(?:C(\d+))?(?:-L?\d+)?)?$/;
+// path, path:12, path:12:3, path:12-20 or path:12–20 (a range), path#L12, path#L12C3, path#L12-L20
+const REF = /^(.+?)(?::(\d+)(?::(\d+)|[-–—](\d+))?|#L(\d+)(?:C(\d+))?(?:[-–—]L?(\d+))?)?$/;
 
 /**
  * The file `text` names, resolved against `cwd`, if it looks like a path:
@@ -51,10 +53,12 @@ export function parseFileRef(text: string, cwd: string): FileRef | undefined {
 	if (!path.includes('/') && !/\.[a-z0-9]{1,10}$/i.test(path)) {
 		return undefined;
 	}
-	const line = Number(match[2] ?? match[4]) || undefined;
-	const column = Number(match[3] ?? match[5]) || undefined;
+	const line = Number(match[2] ?? match[5]) || undefined;
+	const column = Number(match[3] ?? match[6]) || undefined;
+	const end = Number(match[4] ?? match[7]) || undefined;
+	const endLine = line && end && end > line ? end : undefined;
 	const fsPath = isAbsolute(path) ? normalize(path) : join(cwd, path);
-	return { uri: URI.file(fsPath), line, column };
+	return { uri: URI.file(fsPath), line, column, endLine };
 }
 
 /**
@@ -76,7 +80,7 @@ export function fileLinkTarget(href: string, cwd: string): string {
 	if (!ref) {
 		return href;
 	}
-	const fragment = ref.line ? `L${ref.line}${ref.column ? `C${ref.column}` : ''}` : '';
+	const fragment = ref.line ? `L${ref.line}${ref.column ? `C${ref.column}` : ''}${ref.endLine ? `-L${ref.endLine}` : ''}` : '';
 	return ref.uri.with({ fragment }).toString();
 }
 
@@ -90,6 +94,9 @@ export function markFileLink(el: HTMLElement, ref: FileRef): void {
 	if (ref.column) {
 		el.dataset.column = String(ref.column);
 	}
+	if (ref.endLine) {
+		el.dataset.endLine = String(ref.endLine);
+	}
 	el.tabIndex = 0;
 	el.setAttribute('role', 'link');
 	el.title = isMacintosh
@@ -102,7 +109,7 @@ export function fileRefOf(el: HTMLElement): FileRef | undefined {
 	if (!el.dataset.uri) {
 		return undefined;
 	}
-	return { uri: URI.parse(el.dataset.uri), line: Number(el.dataset.line) || undefined, column: Number(el.dataset.column) || undefined };
+	return { uri: URI.parse(el.dataset.uri), line: Number(el.dataset.line) || undefined, column: Number(el.dataset.column) || undefined, endLine: Number(el.dataset.endLine) || undefined };
 }
 
 /** Whether a click or key press asks for a full editor (Cmd/Ctrl held). */
@@ -164,7 +171,10 @@ export class FileLinkResolver {
  * next to it. With `full`, the agent makes way and the editor gets the window.
  */
 export async function openFileRef(editorService: IEditorService, layout: IWorkbenchLayoutService, ref: FileRef, full: boolean): Promise<void> {
-	const selection = ref.line ? { startLineNumber: ref.line, startColumn: ref.column ?? 1 } : undefined;
+	// A range selects its whole lines; a line puts the cursor there.
+	const selection = !ref.line ? undefined : ref.endLine
+		? { startLineNumber: ref.line, startColumn: 1, endLineNumber: ref.endLine, endColumn: Number.MAX_SAFE_INTEGER }
+		: { startLineNumber: ref.line, startColumn: ref.column ?? 1 };
 	await editorService.openEditor({ resource: ref.uri, options: { selection, revealIfOpened: true } });
 	if (full) {
 		layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);

@@ -125,7 +125,7 @@
 .hydra-agent .hydra-prose a {
 	color: var(--vscode-textLink-foreground);
 	text-decoration: underline;
-	text-decoration-color: var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 	text-underline-offset: 2px;
 }
 .hydra-agent .hydra-prose a:hover { color: var(--vscode-textLink-activeForeground); }
@@ -215,7 +215,7 @@
 	cursor: pointer;
 	color: var(--vscode-textLink-foreground);
 	text-decoration: underline;
-	text-decoration-color: var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 	text-underline-offset: 2px;
 }
 .hydra-agent .hydra-file-link:hover { color: var(--vscode-textLink-activeForeground); text-decoration-color: currentColor; }
