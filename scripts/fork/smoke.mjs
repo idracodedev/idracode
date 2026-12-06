@@ -20,7 +20,7 @@ const { writeFileSync, existsSync, readdirSync } = await import('node:fs');
 const workspace = join(userData, 'workspace');
 mkdirSync(workspace, { recursive: true });
 writeFileSync(join(workspace, 'package.json'), readFileSync(join(vscode, '..', 'packages', 'hydra-pi-host', 'package.json')));
-writeFileSync(join(userData, 'User', 'settings.json'), JSON.stringify({
+const baseSettings = {
 	'workbench.colorTheme': theme,
 	'workbench.startupEditor': 'none',
 	'window.titleBarStyle': 'custom',
@@ -28,7 +28,9 @@ writeFileSync(join(userData, 'User', 'settings.json'), JSON.stringify({
 	'hydra.inlineEdit.model': 'hydra-faux/faux-1',
 	'hydra.autocomplete.model': 'hydra-faux/faux-1',
 	'hydra.autocomplete.debounceMs': 100,
-}));
+};
+const writeUserSettings = (extra = {}) => writeFileSync(join(userData, 'User', 'settings.json'), JSON.stringify({ ...baseSettings, ...extra }));
+writeUserSettings();
 
 // Keep pi away from the real ~/.pi/agent and any provider keys in the shell,
 // so the smoke test never spends anyone's credits. HYDRA_PI_FAUX gives the host
@@ -145,6 +147,31 @@ try {
 	for (let i = 0; i < 20 && piSettings().compaction?.enabled !== true; i++) { await page.waitForTimeout(200); }
 	if (piSettings().compaction?.enabled !== true) { throw new Error('Auto-compaction was not turned back on'); }
 	console.log('AUTO-COMPACTION: off and on again OK');
+
+	// Spending limits: faux replies are free, so today's spend comes from a session saved
+	// earlier. Over the daily limit, a message is refused, goes back to the composer and
+	// the transcript says why; the bar shows it in red.
+	const spentDir = join(agentDir, 'sessions', '--elsewhere--');
+	mkdirSync(spentDir, { recursive: true });
+	writeFileSync(join(spentDir, 'spent.jsonl'), JSON.stringify({ type: 'message', message: { role: 'assistant', provider: 'anthropic', timestamp: Date.now(), usage: { cost: { total: 2 } } } }) + '\n');
+	writeUserSettings({ 'hydra.agent.spendLimitPerDay': 1, 'hydra.agent.spendLimitPerAgent': 5 });
+	await page.waitForFunction(() => /^\$[\d.]+ \/ \$5$/.test(document.querySelector('.hydra-agent .hydra-usage-cost')?.textContent ?? '') && document.querySelector('.hydra-agent .hydra-usage-cost')?.classList.contains('over-limit'), undefined, { timeout: 10_000 })
+		.catch(async () => { throw new Error('Bar does not show the limit: ' + await page.$eval('.hydra-agent .hydra-usage-cost', e => e.textContent + ' ' + e.className)); });
+	await page.click('.hydra-agent .hydra-input');
+	await page.keyboard.type('One more question');
+	await page.keyboard.press('Enter');
+	await page.waitForSelector('.hydra-agent .hydra-transcript .hydra-spend-limit', { timeout: 10_000 });
+	const refused = await page.$eval('.hydra-agent .hydra-transcript .hydra-spend-limit', e => e.innerText.replace(/\s+/g, ' '));
+	if (!/Not sent: agents have spent \$2\.00 today/.test(refused) || !/Change Limits/.test(refused)) { throw new Error('Spend limit notice: ' + refused); }
+	if (await page.$('.hydra-agent .hydra-user[data-turn] .hydra-user-text >> text=One more question')) { throw new Error('The refused message stayed in the transcript'); }
+	if (!/One more question/.test(await page.$eval('.hydra-agent .hydra-input', e => e.textContent ?? ''))) { throw new Error('The refused message did not go back to the composer'); }
+	console.log('SPEND LIMIT:', refused);
+	await page.screenshot({ path: join(out, `agent-spend-limit-${slug}.png`) });
+	writeUserSettings();
+	await page.waitForFunction(() => !/\//.test(document.querySelector('.hydra-agent .hydra-usage-cost')?.textContent ?? '/'), undefined, { timeout: 10_000 });
+	await page.click('.hydra-agent .hydra-input');
+	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+	await page.keyboard.press('Backspace');
 
 	// Paths in the transcript are links: inline code in the answer, the read step's file and a
 	// markdown link. Cmd+E makes the agent fill the window; a file link brings the editor in beside it.

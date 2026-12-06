@@ -29,7 +29,7 @@ import { IHydraAgentChanges } from './agentChanges.js';
 import { ICodeEditorService } from '../../../../editor/browser/services/codeEditorService.js';
 import { IModelService } from '../../../../editor/common/services/model.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
-import { CodeReference, HistoryItem, HydraAgentEvent, IPiHostService, ModelRef, PromptContext, SavedSession, SessionInfo, SessionUsage } from '../../../../platform/hydra/common/piHost.js';
+import { CodeReference, HistoryItem, HydraAgentEvent, IPiHostService, ModelRef, PromptContext, SavedSession, SessionInfo, SessionUsage, SpendLimitHit } from '../../../../platform/hydra/common/piHost.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { activeCodeEditor, CopiedCodeTracker, currentEditorContext, referenceLabel, resolveReferences } from './editorContext.js';
 import { PromptInput, renderWithPills } from './promptInput.js';
@@ -56,7 +56,7 @@ import { IHostService } from '../../../services/host/browser/host.js';
 import { branchLabel, finishWorktree, projectOf } from './worktrees.js';
 import { FILE_LINK_CLASS, fileLinkTarget, FileLinkResolver, fileRefOf, openFileRef, parseFileRef, wantsFullEditor } from './fileLinks.js';
 import { IWorkbenchLayoutService } from '../../../services/layout/browser/layoutService.js';
-import { formatCost, formatTokens, percent } from './usageFormat.js';
+import { formatCost, formatLimit, formatTokens, percent } from './usageFormat.js';
 
 /** The agent a window shows, so a reload shows it again. */
 const CURRENT_AGENT_KEY = 'hydra.agent.current';
@@ -75,6 +75,8 @@ export class AgentViewPane extends ViewPane {
 	private usageScheduler: RunOnceScheduler | undefined;
 	/** The last usage shown, for the context menu's auto-compaction toggle. */
 	private lastUsage: SessionUsage | undefined;
+	/** The host stopped the agent for a spending limit; skip the plain "Stopped." */
+	private spendStopped = false;
 	/** "Compacting context…", until the compaction ends. */
 	private compactingNotice: HTMLElement | undefined;
 
@@ -277,6 +279,7 @@ export class AgentViewPane extends ViewPane {
 		}));
 		this._register(this.piHost.onDidStart(() => {
 			this.syncPermissions();
+			this.syncSpendLimits();
 			this.tabs.clear();
 			this.closeAskNotices();
 			if (this.session) {
@@ -303,8 +306,13 @@ export class AgentViewPane extends ViewPane {
 			if (e.affectsConfiguration(HydraSettings.permissionMode) || e.affectsConfiguration(HydraSettings.allowedCommands) || e.affectsConfiguration(HydraSettings.reviewModel)) {
 				this.syncPermissions();
 			}
+			if (e.affectsConfiguration(HydraSettings.spendLimitPerAgent) || e.affectsConfiguration(HydraSettings.spendLimitPerDay)) {
+				this.syncSpendLimits();
+				this.usageScheduler?.schedule(0);
+			}
 		}));
 		this.syncPermissions();
+		this.syncSpendLimits();
 		this.updateModelLabel();
 		this.updateContextChip();
 		this.updateProjectChip();
@@ -417,14 +425,21 @@ export class AgentViewPane extends ViewPane {
 		this.usage.hidden = false;
 		clearNode(this.usage);
 		const cost = append(this.usage, $('span.hydra-usage-cost'));
-		cost.textContent = formatCost(usage.cost);
-		cost.classList.toggle('subscription', usage.subscription);
+		const { agent, day } = usage.limits ?? {};
+		cost.textContent = agent ? `${formatCost(agent.spent)} / ${formatLimit(agent.limit)}` : formatCost(usage.cost);
+		cost.classList.toggle('subscription', usage.subscription && !agent);
+		// Warn from 80% of whichever limit is closest.
+		const share = Math.max(agent ? agent.spent / agent.limit : 0, day ? day.spent / day.limit : 0);
+		cost.classList.toggle('near-limit', share >= 0.8 && share < 1);
+		cost.classList.toggle('over-limit', share >= 1);
 		const t = usage.tokens;
 		const costLine = usage.subscription
 			? localize('hydra.usageCostSubscription', "{0} at list prices; your subscription covers it", formatCost(usage.cost))
 			: localize('hydra.usageCost', "{0} spent by this agent so far", formatCost(usage.cost));
 		cost.title = [
 			costLine,
+			...(agent ? [localize('hydra.usageAgentLimit', "Limit for this agent: {0} of {1} billed", formatCost(agent.spent), formatLimit(agent.limit))] : []),
+			...(day ? [localize('hydra.usageDayLimit', "Today, all agents: {0} of {1}", formatCost(day.spent), formatLimit(day.limit))] : []),
 			localize('hydra.usageTokens', "Tokens: {0} in, {1} out, {2} cache read, {3} cache write", formatTokens(t.input), formatTokens(t.output), formatTokens(t.cacheRead), formatTokens(t.cacheWrite)),
 		].join('\n');
 		cost.setAttribute('aria-label', costLine);
@@ -507,6 +522,50 @@ export class AgentViewPane extends ViewPane {
 		this.modeButton.dataset.mode = info.mode;
 		this.modeButton.title = localize('hydra.modeTitle', "{0}: {1} Click or press Shift+Tab to change.", info.label, info.description);
 		this.modeButton.setAttribute('aria-label', localize('hydra.modeAria', "Permission mode: {0}", info.label));
+	}
+
+	/** Tells the host the spending limits; it enforces them for every window. */
+	private syncSpendLimits(): void {
+		const limit = (key: HydraSettings) => {
+			const value = this.configurationService.getValue<unknown>(key);
+			return typeof value === 'number' && value > 0 ? value : undefined;
+		};
+		const perAgent = limit(HydraSettings.spendLimitPerAgent);
+		const perDay = limit(HydraSettings.spendLimitPerDay);
+		void this.piHost.call('setSpendLimits', { ...(perAgent ? { perAgent } : {}), ...(perDay ? { perDay } : {}) }).catch(() => undefined);
+	}
+
+	/** Why the agent stopped or a message was refused, with a way on. */
+	private appendSpendLimit(hit: SpendLimitHit): void {
+		const spent = formatCost(hit.spent);
+		const limit = formatLimit(hit.limit);
+		const message = hit.scope === 'agent'
+			? hit.stopped
+				? localize('hydra.spendAgentStopped', "Stopped: this agent has spent {0}, over its {1} limit.", spent, limit)
+				: localize('hydra.spendAgentBlocked', "Not sent: this agent has spent {0} of its {1} limit.", spent, limit)
+			: hit.stopped
+				? localize('hydra.spendDayStopped', "Stopped: agents have spent {0} today, over the daily {1} limit.", spent, limit)
+				: localize('hydra.spendDayBlocked', "Not sent: agents have spent {0} today, reaching the daily {1} limit.", spent, limit);
+		const row = append(this.transcript, $('.hydra-error.hydra-spend-limit', { role: 'alert' }));
+		append(row, $('span')).textContent = message;
+		const session = this.session;
+		const step = this.configurationService.getValue<unknown>(HydraSettings.spendLimitPerAgent);
+		if (hit.scope === 'agent' && session && typeof step === 'number' && step > 0) {
+			const more = append(row, $('button.hydra-link', { type: 'button' })) as HTMLButtonElement;
+			more.textContent = localize('hydra.spendAllowMore', "Allow {0} More", formatLimit(step));
+			this.transcriptStore.add(addDisposableListener(more, EventType.CLICK, async () => {
+				await this.piHost.call('allowMoreSpend', { sessionId: session.sessionId });
+				more.remove();
+				this.usageScheduler?.schedule(0);
+				this.input.focus();
+			}));
+		}
+		const change = append(row, $('button.hydra-link', { type: 'button' })) as HTMLButtonElement;
+		change.textContent = localize('hydra.spendChangeLimits', "Change Limits");
+		this.transcriptStore.add(addDisposableListener(change, EventType.CLICK, () => this.commands.executeCommand('workbench.action.openSettings', 'hydra.agent.spendLimit')));
+		this.endProse();
+		this.steps = undefined;
+		this.scrollToEnd(true);
 	}
 
 	private allowedCommands(): string[] {
@@ -1150,8 +1209,14 @@ export class AgentViewPane extends ViewPane {
 				this.updateModelLabel();
 				this.updateProjectChip();
 			}
-			const { accepted } = await this.piHost.call('prompt', { sessionId: this.session.sessionId, text, context, whileBusy: 'steer' });
-			if (!accepted) {
+			const { accepted, blocked } = await this.piHost.call('prompt', { sessionId: this.session.sessionId, text, context, whileBusy: 'steer' });
+			if (blocked === 'spendLimit') {
+				// The spendLimit event says why; the message goes back to the composer.
+				this.transcript.querySelector(`.hydra-user[data-turn="${turn}"]`)?.remove();
+				if (!this.input.value.trim()) {
+					this.input.insertText(text);
+				}
+			} else if (!accepted) {
 				this.appendError(localize('hydra.rejected', "pi did not accept that message."));
 			}
 		} catch (err) {
@@ -1267,8 +1332,15 @@ export class AgentViewPane extends ViewPane {
 				}
 				break;
 			}
+			case 'spendLimit':
+				this.spendStopped = event.stopped;
+				this.appendSpendLimit(event);
+				this.usageScheduler?.schedule(0);
+				break;
 			case 'assistantEnd':
-				if (event.stopReason === 'aborted') {
+				if (event.stopReason === 'aborted' && this.spendStopped) {
+					this.spendStopped = false; // the limit notice already says so
+				} else if (event.stopReason === 'aborted') {
 					this.appendNotice(localize('hydra.stopped', "Stopped."));
 				} else if (event.errorMessage) {
 					this.appendError(event.errorMessage);

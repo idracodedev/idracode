@@ -410,7 +410,32 @@ export type HostRequest =
 	 */
 	| { id: number; method: "compact"; params: { sessionId: string; instructions?: string } }
 	/** Turns pi's automatic compaction on or off, in the user's pi settings. */
-	| { id: number; method: "setAutoCompaction"; params: { sessionId: string; enabled: boolean } };
+	| { id: number; method: "setAutoCompaction"; params: { sessionId: string; enabled: boolean } }
+	/**
+	 * Spending limits for every session; see `SpendLimits`. Messages past a
+	 * limit are refused, and a working agent that goes over it is stopped.
+	 */
+	| { id: number; method: "setSpendLimits"; params: SpendLimits }
+	/** Lets an agent that hit its own limit spend one more `perAgent` amount. */
+	| { id: number; method: "allowMoreSpend"; params: { sessionId: string } };
+
+/**
+ * In US dollars at the models' list prices; unset or 0 is no limit. Models
+ * used through a subscription login don't count. `perDay` counts every pi
+ * session saved today, including those run from the terminal.
+ */
+export interface SpendLimits {
+	perAgent?: number;
+	perDay?: number;
+}
+
+/** A limit was reached. `stopped`: a working agent was stopped (otherwise a message was refused). */
+export interface SpendLimitHit {
+	scope: "agent" | "day";
+	spent: number;
+	limit: number;
+	stopped: boolean;
+}
 
 export type HostMethod = HostRequest["method"];
 
@@ -424,7 +449,7 @@ export interface HostResults {
 	listModels: { models: ModelInfo[] };
 	createSession: SessionInfo;
 	/** Resolves once pi accepted (or queued) the prompt; progress arrives as events. */
-	prompt: { accepted: boolean };
+	prompt: { accepted: boolean; blocked?: "spendLimit" };
 	abort: Record<string, never>;
 	setPermissions: Record<string, never>;
 	answerApproval: Record<string, never>;
@@ -461,6 +486,8 @@ export interface HostResults {
 	usage: SessionUsage;
 	compact: { tokensBefore: number; tokensAfter?: number };
 	setAutoCompaction: Record<string, never>;
+	setSpendLimits: Record<string, never>;
+	allowMoreSpend: Record<string, never>;
 }
 
 /**
@@ -477,6 +504,8 @@ export interface SessionUsage {
 	context?: { tokens: number | null; window: number; percent: number | null };
 	/** Whether pi compacts on its own when the context gets full. */
 	autoCompaction: boolean;
+	/** Spend against the limits that are set. `agent.spent` leaves out subscription use. */
+	limits?: { agent?: { spent: number; limit: number }; day?: { spent: number; limit: number } };
 }
 
 export type HostResponse =
@@ -500,6 +529,8 @@ export type HydraAgentEvent =
 	| { type: "assistantEnd"; stopReason: string | undefined; errorMessage: string | undefined }
 	| { type: "queue"; steering: string[]; followUp: string[] }
 	| { type: "retry"; attempt: number; maxAttempts: number; delayMs: number; errorMessage: string }
+	/** A spending limit was reached; see `SpendLimitHit`. */
+	| ({ type: "spendLimit" } & SpendLimitHit)
 	/**
 	 * `reason`: manual, threshold (the context got full) or overflow (the
 	 * model refused a request that was too long). On `end`, `tokensBefore`

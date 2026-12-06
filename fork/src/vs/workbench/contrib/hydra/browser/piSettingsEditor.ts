@@ -93,7 +93,7 @@ const MODEL_ROWS: ModelRow[] = [
 ];
 
 const MODEL_SETTINGS = MODEL_ROWS.map(r => r.setting);
-const BEHAVIOR_SETTINGS = [HydraSettings.autocompleteEnabled, HydraSettings.includeEditorContext, HydraSettings.persistSessions, HydraSettings.permissionMode, HydraSettings.allowedCommands, HydraSettings.autocompleteDelay, HydraSettings.worktree];
+const BEHAVIOR_SETTINGS = [HydraSettings.autocompleteEnabled, HydraSettings.includeEditorContext, HydraSettings.persistSessions, HydraSettings.permissionMode, HydraSettings.allowedCommands, HydraSettings.autocompleteDelay, HydraSettings.worktree, HydraSettings.spendLimitPerAgent, HydraSettings.spendLimitPerDay];
 
 /** A subscription login in progress, shown as a panel under its provider's row. */
 interface LoginState {
@@ -814,6 +814,7 @@ export class PiSettingsEditor extends EditorPane {
 		}
 		this.renderPermissionMode();
 		this.renderWorktree();
+		this.renderSpendLimits();
 		this.renderAllowedCommands();
 		const delayRow = append(this.behaviorEl, $('.hps-row'));
 		delayRow.dataset.setting = HydraSettings.autocompleteDelay;
@@ -866,6 +867,29 @@ export class PiSettingsEditor extends EditorPane {
 			option.selected = id === (value || 'off');
 		}
 		this.behaviorStore.add(addDisposableListener(select, EventType.CHANGE, () => void this.configuration.updateValue(HydraSettings.worktree, select.value, ConfigurationTarget.USER)));
+	}
+
+	/** Dollar limits on what agents spend; empty or 0 is no limit. */
+	private renderSpendLimits(): void {
+		const limits: [HydraSettings, string, string][] = [
+			[HydraSettings.spendLimitPerAgent, localize('hydra.ps.spendAgent', "Spending limit per agent"), localize('hydra.ps.spendAgentDesc', "US dollars at list prices. An agent that goes over it stops, and can be allowed the same amount again. Subscription logins don't count.")],
+			[HydraSettings.spendLimitPerDay, localize('hydra.ps.spendDay', "Spending limit per day"), localize('hydra.ps.spendDayDesc', "For all agents together, including pi sessions run in a terminal. Resets at midnight.")],
+		];
+		for (const [setting, label, description] of limits) {
+			const row = append(this.behaviorEl, $('.hps-row'));
+			row.dataset.setting = setting;
+			const main = append(row, $('.hps-main'));
+			append(main, $('.hps-name', undefined, label));
+			append(main, $('.hps-sub', undefined, description));
+			const input = append(row, $<HTMLInputElement>('input.hps-input.hps-number', { type: 'number', min: '0', step: '1', placeholder: localize('hydra.ps.noLimit', "No limit"), 'aria-label': label }));
+			const value = this.configuration.getValue<unknown>(setting);
+			input.value = typeof value === 'number' && value > 0 ? String(value) : '';
+			this.behaviorStore.add(addDisposableListener(input, EventType.CHANGE, () => {
+				const dollars = Math.max(0, Math.round(Number(input.value) * 100) / 100) || 0;
+				input.value = dollars ? String(dollars) : '';
+				void this.configuration.updateValue(setting, dollars, ConfigurationTarget.USER);
+			}));
+		}
 	}
 
 	/** Commands the agent runs without asking: one chip each, removable, plus a box to add one. */

@@ -26,6 +26,7 @@ import {
 	SHELL_TOOLS,
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
+import { billedCost, DailySpend } from "./spend.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
 import {
@@ -51,6 +52,7 @@ import {
 	type HostResults,
 	type HistoryItem,
 	type HydraAgentEvent,
+	type SpendLimits,
 	type LoginEvent,
 	type ModelInfo,
 	type ModelRef,
@@ -143,6 +145,13 @@ export class PiHost {
 	private readonly lastRequests = new Map<string, { payload: unknown; model: ModelRef | undefined; at: Date; shown?: ProviderRequestInfo }>();
 	/** Tools the user switched off per agent; a reload would switch them back on. */
 	private readonly disabledTools = new Map<string, Set<string>>();
+	/** `setSpendLimits`. */
+	private spendLimits: SpendLimits = {};
+	/** Extra dollars per agent from `allowMoreSpend`. */
+	private readonly extraAllowance = new Map<string, number>();
+	/** Agents stopped for going over a limit, so it is said once per run. */
+	private readonly spendStopped = new Set<string>();
+	private dailySpend: DailySpend | undefined;
 
 	constructor(
 		private readonly send: Send,
@@ -300,6 +309,22 @@ export class PiHost {
 			case "setPermissions":
 				this.permissions = request.params;
 				return {};
+
+			case "setSpendLimits":
+				this.spendLimits = request.params;
+				return {};
+
+			case "allowMoreSpend": {
+				const { sessionId } = request.params;
+				const session = this.get(sessionId);
+				const step = this.spendLimits.perAgent || 0;
+				if (step > 0) {
+					// One more limit's worth from what it has spent now.
+					const spent = billedCost(session.sessionManager.getEntries(), await this.subscriptions());
+					this.extraAllowance.set(sessionId, Math.max(this.extraAllowance.get(sessionId) ?? 0, spent));
+				}
+				return {};
+			}
 
 			case "answerApproval": {
 				const { sessionId, toolCallId, allow } = request.params;
@@ -657,6 +682,8 @@ export class PiHost {
 		const unsubscribe = session.subscribe((event) => {
 			const data = translate(event);
 			if (data) this.send({ event: "session", sessionId, data });
+			if (event.type === "turn_end") void this.enforceSpend(session).catch(() => undefined);
+			if (event.type === "agent_end") this.spendStopped.delete(session.sessionId);
 		});
 		const entry: { session: AgentSession; unsubscribe: () => void; gate?: { dispose(): void } } = { session, unsubscribe };
 		this.sessions.set(sessionId, entry);
@@ -945,13 +972,63 @@ export class PiHost {
 		const runtime = await this.runtime;
 		const subscription = provider !== undefined && (await runtime.listCredentials()).some((c) => c.providerId === provider && c.type === "oauth");
 		const context = stats.contextUsage;
+		const limits = await this.spendAgainstLimits(session);
 		return {
 			cost: stats.cost,
 			tokens: { ...stats.tokens },
 			subscription,
 			autoCompaction: session.autoCompactionEnabled,
 			...(context ? { context: { tokens: context.tokens, window: context.contextWindow, percent: context.percent } } : {}),
+			...(limits.agent || limits.day ? { limits } : {}),
 		};
+	}
+
+	/** Providers the user is logged in to with a subscription: their use is not billed per token. */
+	private async subscriptions(): Promise<Set<string>> {
+		const runtime = await this.runtime;
+		return new Set((await runtime.listCredentials()).filter((c) => c.type === "oauth").map((c) => c.providerId));
+	}
+
+	/** Spend against each limit that is set. The daily total is only read when there is a daily limit. */
+	private async spendAgainstLimits(session: AgentSession): Promise<NonNullable<SessionUsage["limits"]>> {
+		const { perAgent, perDay } = this.spendLimits;
+		if (!(perAgent && perAgent > 0) && !(perDay && perDay > 0)) return {};
+		const subs = await this.subscriptions();
+		const limits: NonNullable<SessionUsage["limits"]> = {};
+		if (perAgent && perAgent > 0) {
+			const spent = billedCost(session.sessionManager.getEntries(), subs);
+			limits.agent = { spent, limit: perAgent + (this.extraAllowance.get(session.sessionId) ?? 0) };
+		}
+		if (perDay && perDay > 0) {
+			this.dailySpend ??= new DailySpend(join(this.agentDir, "sessions"));
+			const open = [...this.sessions.values()].map(({ session: s }) => ({
+				file: s.sessionManager.getSessionFile(),
+				entries: s.sessionManager.getEntries(),
+			}));
+			limits.day = { spent: await this.dailySpend.today(open, subs), limit: perDay };
+		}
+		return limits;
+	}
+
+	/** The first limit `session` has reached, if any. */
+	private async spendLimitHit(session: AgentSession): Promise<{ scope: "agent" | "day"; spent: number; limit: number } | undefined> {
+		const limits = await this.spendAgainstLimits(session);
+		if (limits.agent && limits.agent.spent >= limits.agent.limit) return { scope: "agent", ...limits.agent };
+		if (limits.day && limits.day.spent >= limits.day.limit) return { scope: "day", ...limits.day };
+		return undefined;
+	}
+
+	/** After each turn: stops a working agent that went over a limit. */
+	private async enforceSpend(session: AgentSession): Promise<void> {
+		const sessionId = session.sessionId;
+		if (this.spendStopped.has(sessionId) || !this.sessions.has(sessionId)) return;
+		const hit = await this.spendLimitHit(session);
+		if (!hit || !session.isStreaming || this.spendStopped.has(sessionId)) return;
+		this.spendStopped.add(sessionId);
+		this.send({ event: "session", sessionId, data: { type: "spendLimit", ...hit, stopped: true } });
+		this.declineApprovals(sessionId);
+		this.dismissUi(sessionId);
+		await session.abort();
 	}
 
 	/** Saved sessions for a project, newest first. Sessions without a message are left out. */
@@ -1013,8 +1090,13 @@ export class PiHost {
 			}));
 	}
 
-	private prompt(params: { sessionId: string; text: string; whileBusy?: "steer" | "followUp"; context?: PromptContext }) {
+	private async prompt(params: { sessionId: string; text: string; whileBusy?: "steer" | "followUp"; context?: PromptContext }): Promise<HostResults["prompt"]> {
 		const session = this.get(params.sessionId);
+		const hit = await this.spendLimitHit(session);
+		if (hit) {
+			this.send({ event: "session", sessionId: params.sessionId, data: { type: "spendLimit", ...hit, stopped: false } });
+			return { accepted: false, blocked: "spendLimit" };
+		}
 		return new Promise<{ accepted: boolean }>((resolve, reject) => {
 			let settled = false;
 			const run = session.prompt(withContext(params.text, params.context), {
@@ -1132,6 +1214,8 @@ export class PiHost {
 		this.sessions.delete(sessionId);
 		this.lastRequests.delete(sessionId);
 		this.disabledTools.delete(sessionId);
+		this.extraAllowance.delete(sessionId);
+		this.spendStopped.delete(sessionId);
 		this.send({ event: "agents" });
 		entry.gate?.dispose();
 		for (const [id, call] of this.childCalls) if (call.sessionId === sessionId) this.childCalls.delete(id);

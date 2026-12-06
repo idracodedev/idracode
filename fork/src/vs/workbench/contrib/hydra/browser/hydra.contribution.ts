@@ -301,6 +301,20 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			scope: ConfigurationScope.APPLICATION,
 			markdownDescription: localize('hydra.worktree', "Whether a new agent gets its own git worktree: a separate checkout on a branch `hydra/<name>`, so agents working at the same time don't edit the same files. When it is done, merge it, keep the branch, push it for a pull request or discard it from the Agent panel or the Projects view. Agents can also make worktrees for their subagents themselves, with the `worktree_create` tool."),
 		},
+		[HydraSettings.spendLimitPerAgent]: {
+			type: 'number',
+			default: 0,
+			minimum: 0,
+			scope: ConfigurationScope.APPLICATION,
+			markdownDescription: localize('hydra.spendLimitPerAgent', "Most an agent may spend, in US dollars at the models' list prices. It is stopped when it goes over, and can be allowed the same amount again. Models used through a subscription login don't count. `0` is no limit."),
+		},
+		[HydraSettings.spendLimitPerDay]: {
+			type: 'number',
+			default: 0,
+			minimum: 0,
+			scope: ConfigurationScope.APPLICATION,
+			markdownDescription: localize('hydra.spendLimitPerDay', "Most all agents together may spend today, in US dollars at the models' list prices, counting every pi session saved today, also those run in a terminal. Agents stop when it is reached, until midnight or until you raise it. Models used through a subscription login don't count. `0` is no limit."),
+		},
 		[HydraSettings.reloadOnSwitch]: {
 			type: 'boolean',
 			default: false,

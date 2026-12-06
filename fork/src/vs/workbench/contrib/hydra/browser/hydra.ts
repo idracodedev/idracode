@@ -43,6 +43,8 @@ export const enum HydraSettings {
 	agentScope = 'hydra.agent.showAgentsFrom',
 	reloadOnSwitch = 'hydra.projects.reloadOnSwitch',
 	worktree = 'hydra.agent.worktree',
+	spendLimitPerAgent = 'hydra.agent.spendLimitPerAgent',
+	spendLimitPerDay = 'hydra.agent.spendLimitPerDay',
 }
 
 export const HYDRA_AGENT_CONTAINER_ID = 'workbench.view.hydra';

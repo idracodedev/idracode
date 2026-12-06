@@ -999,6 +999,12 @@
 .hydra-agent .hydra-usage-cost.subscription {
 	opacity: 0.7;
 }
+.hydra-agent .hydra-usage-cost.near-limit {
+	color: var(--vscode-editorWarning-foreground);
+}
+.hydra-agent .hydra-usage-cost.over-limit {
+	color: var(--vscode-errorForeground);
+}
 .hydra-agent .hydra-usage-context {
 	display: inline-flex;
 	align-items: center;

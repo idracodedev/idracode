@@ -24,6 +24,11 @@ export function formatCost(dollars: number): string {
 	return `$${dollars.toFixed(2)}`;
 }
 
+/** A limit as people set it: $5, $2.50. */
+export function formatLimit(dollars: number): string {
+	return Number.isInteger(dollars) ? `$${dollars}` : formatCost(dollars);
+}
+
 /** `part` as a percentage of `whole`, with one decimal below 10%. */
 export function percent(part: number, whole: number): string {
 	const p = (part / whole) * 100;

@@ -171,6 +171,47 @@ describe("PiHost", () => {
 		expect(off.autoCompaction).toBe(!on.autoCompaction);
 	});
 
+	it("refuses messages past a spending limit and stops an agent that goes over it", async () => {
+		// Faux replies are free, so today's spend comes from a session saved earlier.
+		const saved = join(cwd, ".agent", "sessions", "--elsewhere--");
+		mkdirSync(saved, { recursive: true });
+		const reply = { type: "message", message: { role: "assistant", provider: "anthropic", timestamp: Date.now(), usage: { cost: { total: 2 } } } };
+		writeFileSync(join(saved, "earlier.jsonl"), JSON.stringify(reply) + "\n");
+		writeFileSync(join(cwd, "notes.txt"), "hello");
+
+		type U = import("../src/protocol.js").SessionUsage;
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		faux.setResponses([
+			async () => {
+				// The limit is set while the agent works; the next turn must not run.
+				await call({ method: "setSpendLimits", params: { perDay: 1 } });
+				return fauxAssistantMessage(fauxToolCall("read", { path: "notes.txt" }), { stopReason: "toolUse" });
+			},
+			async () => {
+				await new Promise((r) => setTimeout(r, 500));
+				return fauxAssistantMessage("Should have been stopped.");
+			},
+		]);
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "read it" } });
+		const stop = await waitForEvent(s.sessionId, "spendLimit");
+		expect(stop).toMatchObject({ scope: "day", spent: 2, limit: 1, stopped: true });
+		await waitForEnd(s.sessionId);
+		expect(eventsFor(s.sessionId).some((e) => e.type === "textDelta" && e.delta.includes("stopped"))).toBe(false);
+
+		const refused = await call<{ accepted: boolean; blocked?: string }>({ method: "prompt", params: { sessionId: s.sessionId, text: "again" } });
+		expect(refused).toEqual({ accepted: false, blocked: "spendLimit" });
+		expect(eventsFor(s.sessionId).filter((e) => e.type === "spendLimit").at(-1)).toMatchObject({ stopped: false });
+		const usage = await call<U>({ method: "usage", params: { sessionId: s.sessionId } });
+		expect(usage.limits).toEqual({ day: { spent: 2, limit: 1 } });
+
+		// An agent limit with room left, and more allowed after it.
+		await call({ method: "setSpendLimits", params: { perAgent: 0.5 } });
+		expect((await call<U>({ method: "usage", params: { sessionId: s.sessionId } })).limits).toEqual({ agent: { spent: 0, limit: 0.5 } });
+		await call({ method: "allowMoreSpend", params: { sessionId: s.sessionId } });
+		await call({ method: "setSpendLimits", params: {} });
+		expect((await call<U>({ method: "usage", params: { sessionId: s.sessionId } })).limits).toBeUndefined();
+	});
+
 	it("reports tool calls with their results", async () => {
 		writeFileSync(join(cwd, "notes.txt"), "hello from disk");
 		faux.setResponses([
