@@ -26,6 +26,7 @@ import {
 	SHELL_TOOLS,
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
+import { readableError } from "./errors.js";
 import { billedCost, DailySpend, subagentCost } from "./spend.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
@@ -1213,7 +1214,7 @@ export class PiHost {
 				return event.message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 			} else if (event.type === "error") {
 				if (event.reason === "aborted" || abort.signal.aborted) throw new Error("Cancelled");
-				throw new Error(event.error.errorMessage ?? "The model returned an error.");
+				throw new Error(event.error.errorMessage ? readableError(event.error.errorMessage) : "The model returned an error.");
 			}
 		}
 		if (abort.signal.aborted) throw new Error("Cancelled");
@@ -1452,7 +1453,7 @@ export function translate(event: AgentSessionEvent): HydraAgentEvent | undefined
 		case "message_end": {
 			const m = event.message as { role?: string; stopReason?: string; errorMessage?: string };
 			if (m.role !== "assistant") return undefined;
-			return { type: "assistantEnd", stopReason: m.stopReason, errorMessage: m.errorMessage };
+			return { type: "assistantEnd", stopReason: m.stopReason, errorMessage: m.errorMessage && readableError(m.errorMessage) };
 		}
 		case "tool_execution_start":
 			return { type: "toolStart", toolCallId: event.toolCallId, toolName: event.toolName, args: event.args };
@@ -1479,7 +1480,7 @@ export function translate(event: AgentSessionEvent): HydraAgentEvent | undefined
 				attempt: event.attempt,
 				maxAttempts: event.maxAttempts,
 				delayMs: event.delayMs,
-				errorMessage: event.errorMessage,
+				errorMessage: readableError(event.errorMessage),
 			};
 		case "compaction_start":
 			return { type: "compaction", phase: "start", reason: event.reason };
@@ -1491,7 +1492,7 @@ export function translate(event: AgentSessionEvent): HydraAgentEvent | undefined
 				...(event.result ? { tokensBefore: event.result.tokensBefore } : {}),
 				...(event.result?.estimatedTokensAfter !== undefined ? { tokensAfter: event.result.estimatedTokensAfter } : {}),
 				...(event.aborted ? { aborted: true } : {}),
-				...(event.errorMessage ? { error: event.errorMessage } : {}),
+				...(event.errorMessage ? { error: readableError(event.errorMessage) } : {}),
 			};
 		default:
 			return undefined;
