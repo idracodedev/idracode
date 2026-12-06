@@ -87,60 +87,127 @@ export function startOfToday(now = new Date()): number {
 	return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 }
 
+/** A session's spend: billed, at list prices, today and in all. */
+export interface Spend {
+	/** Billed, leaving out subscription use. */
+	today: number;
+	total: number;
+	/** At list prices, subscription use included. */
+	listToday: number;
+	listTotal: number;
+}
+
+const NO_SPEND: Spend = { today: 0, total: 0, listToday: 0, listTotal: 0 };
+
+function spendOf(entries: readonly unknown[], subscriptions: ReadonlySet<string>, day: number): Spend {
+	const none = new Set<string>();
+	return {
+		today: billedCost(entries, subscriptions, day),
+		total: billedCost(entries, subscriptions),
+		listToday: billedCost(entries, none, day),
+		listTotal: billedCost(entries, none),
+	};
+}
+
+function add(a: Spend, b: Spend): Spend {
+	return { today: a.today + b.today, total: a.total + b.total, listToday: a.listToday + b.listToday, listTotal: a.listTotal + b.listTotal };
+}
+
+/** A session this host runs: counted from memory, since its file may lag behind (or not exist). */
+export interface OpenSpend {
+	file?: string;
+	cwd: string;
+	entries: readonly unknown[];
+}
+
 /**
- * Today's spend across pi's saved sessions, so agents run from the terminal
- * count too. Files are read again only when they change.
+ * Spend across pi's saved sessions, so agents run from the terminal count
+ * too. Each file is read once and again only when it changes, keeping just
+ * what costs need.
  */
-export class DailySpend {
-	private readonly files = new Map<string, { mtimeMs: number; size: number; day: number; entries: CostEntry[] }>();
+export class SavedSpend {
+	private readonly files = new Map<string, { mtimeMs: number; size: number; cwd?: string; entries: CostEntry[] }>();
 
 	constructor(private readonly sessionsDir: string) {}
 
-	/**
-	 * `open`: sessions this host runs, counted from memory (their files may
-	 * lag behind, and in-memory sessions have none).
-	 */
-	async today(open: readonly { file?: string; entries: readonly unknown[] }[], subscriptions: ReadonlySet<string>): Promise<number> {
+	/** Everything billed today, subagents included. */
+	async today(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>): Promise<number> {
 		const day = startOfToday();
-		const skip = new Set(open.map((s) => s.file).filter((f): f is string => !!f));
 		let total = 0;
 		for (const s of open) total += billedCost(s.entries, subscriptions, day);
-		const dirs = await readdir(this.sessionsDir, { withFileTypes: true }).catch(() => []);
+		for (const f of await this.read(open, day)) total += billedCost(f.entries, subscriptions, day);
+		return total;
+	}
+
+	/** Spend per folder sessions ran in; `group` maps a folder to the key it counts under (its project). */
+	async byFolder(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>, group: (cwd: string) => string = (c) => c): Promise<Map<string, Spend>> {
+		const day = startOfToday();
+		const spend = new Map<string, Spend>();
+		const count = (cwd: string | undefined, entries: readonly unknown[]) => {
+			if (!cwd) return;
+			const key = group(cwd);
+			spend.set(key, add(spend.get(key) ?? NO_SPEND, spendOf(entries, subscriptions, day)));
+		};
+		for (const s of open) count(s.cwd, s.entries);
+		for (const f of await this.read(open, 0)) count(f.cwd, f.entries);
+		return spend;
+	}
+
+	/** The saved sessions changed since `since`, other than the open ones. */
+	private async read(open: readonly OpenSpend[], since: number): Promise<{ cwd?: string; entries: CostEntry[] }[]> {
+		const skip = new Set(open.map((s) => s.file).filter((f): f is string => !!f));
+		const found: { cwd?: string; entries: CostEntry[] }[] = [];
 		const seen = new Set<string>();
+		const dirs = await readdir(this.sessionsDir, { withFileTypes: true }).catch(() => []);
 		for (const dir of dirs) {
 			if (!dir.isDirectory()) continue;
 			const path = join(this.sessionsDir, dir.name);
 			for (const name of await readdir(path).catch(() => [] as string[])) {
 				if (!name.endsWith(".jsonl")) continue;
 				const file = join(path, name);
+				seen.add(file);
 				if (skip.has(file)) continue;
 				const info = await stat(file).catch(() => undefined);
-				if (!info || info.mtimeMs < day) continue;
-				seen.add(file);
+				if (!info || info.mtimeMs < since) continue;
 				let cached = this.files.get(file);
-				if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size || cached.day !== day) {
-					cached = { mtimeMs: info.mtimeMs, size: info.size, day, entries: await readCostEntries(file, day) };
+				if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
+					cached = { mtimeMs: info.mtimeMs, size: info.size, ...(await readCostEntries(file)) };
 					this.files.set(file, cached);
 				}
-				total += billedCost(cached.entries, subscriptions, day);
+				found.push(cached);
 			}
 		}
 		for (const file of this.files.keys()) if (!seen.has(file)) this.files.delete(file);
-		return total;
+		return found;
 	}
 }
 
-/** The model replies and subagent results of a session file from `since` on; other lines are skipped unparsed. */
-async function readCostEntries(file: string, since: number): Promise<CostEntry[]> {
+/**
+ * A session file's folder (from its header) and its model replies and
+ * subagent results, cut down to what costs need. Other lines are skipped
+ * unparsed.
+ */
+async function readCostEntries(file: string): Promise<{ cwd?: string; entries: CostEntry[] }> {
 	const entries: CostEntry[] = [];
+	let cwd: string | undefined;
+	let first = true;
 	const handle = await open(file, "r").catch(() => undefined);
-	if (!handle) return entries;
+	if (!handle) return { entries };
 	try {
 		for await (const line of handle.readLines()) {
+			if (first) {
+				first = false;
+				try {
+					const header = JSON.parse(line) as { type?: string; cwd?: unknown };
+					if (header.type === "session" && typeof header.cwd === "string" && header.cwd) cwd = header.cwd;
+				} catch {
+					// not a header
+				}
+			}
 			if (!line.includes('"cost"') || !(line.includes('"assistant"') || line.includes('"toolResult"'))) continue;
 			try {
-				const entry = JSON.parse(line) as CostEntry;
-				if ((entry.message?.timestamp ?? 0) >= since) entries.push(entry);
+				const entry = slim(JSON.parse(line) as CostEntry);
+				if (entry) entries.push(entry);
 			} catch {
 				// a line being written
 			}
@@ -148,5 +215,29 @@ async function readCostEntries(file: string, since: number): Promise<CostEntry[]
 	} finally {
 		await handle.close();
 	}
-	return entries;
+	return { cwd, entries };
+}
+
+/** Only what costs are counted from, so subagents' long outputs aren't kept. */
+function slim(entry: CostEntry): CostEntry | undefined {
+	const m = entry.message;
+	if (entry.type !== "message" || !m) return undefined;
+	if (m.role === "assistant") {
+		return { type: "message", message: { role: m.role, provider: m.provider, timestamp: m.timestamp, usage: { cost: { total: m.usage?.cost?.total ?? 0 } } } };
+	}
+	const d = m.details;
+	if (m.role !== "toolResult" || !d || typeof d.mode !== "string" || !Array.isArray(d.results)) return undefined;
+	const child = (r: ChildResult): ChildResult => ({ runId: r?.runId, sessionFile: r?.sessionFile, model: r?.model, usage: { cost: r?.usage?.cost } });
+	return {
+		type: "message",
+		message: {
+			role: m.role,
+			timestamp: m.timestamp,
+			details: {
+				mode: d.mode,
+				results: (d.results as ChildResult[]).map(child),
+				completions: (Array.isArray(d.completions) ? d.completions : []).map((c) => ({ results: (c?.results ?? []).map(child) })),
+			},
+		},
+	};
 }

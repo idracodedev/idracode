@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { billedCost, DailySpend, startOfToday, subagentCost } from "../src/spend.js";
+import { billedCost, SavedSpend, startOfToday, subagentCost } from "../src/spend.js";
 
 const reply = (cost: number, provider = "anthropic", timestamp = Date.now()) => ({
 	type: "message",
@@ -39,8 +39,8 @@ describe("spend", () => {
 		const old = new Date(startOfToday() - 60_000);
 		utimesSync(join(dir, "old.jsonl"), old, old);
 
-		const spend = new DailySpend(root);
-		const open = [{ file: join(dir, "open.jsonl"), entries: [reply(0.5)] }];
+		const spend = new SavedSpend(root);
+		const open = [{ file: join(dir, "open.jsonl"), cwd: "/p", entries: [reply(0.5)] }];
 		expect(await spend.today(open, new Set())).toBe(1.5);
 		writeFileSync(join(dir, "a.jsonl"), line(reply(1)) + line(reply(2)));
 		expect(await spend.today(open, new Set())).toBe(3.5);
@@ -69,6 +69,27 @@ describe("spend", () => {
 		const root = mkdtempSync(join(tmpdir(), "hydra-spend-"));
 		mkdirSync(join(root, "--p--"));
 		writeFileSync(join(root, "--p--", "s.jsonl"), JSON.stringify(children([{ runId: "x", usage: { cost: 0.4 } }])) + "\n");
-		expect(await new DailySpend(root).today([], new Set())).toBe(0.4);
+		expect(await new SavedSpend(root).today([], new Set())).toBe(0.4);
+	});
+
+	it("totals spend per project, today and in all", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hydra-spend-"));
+		const line = (o: unknown) => JSON.stringify(o) + "\n";
+		mkdirSync(join(root, "--p--"));
+		mkdirSync(join(root, "--wt--"));
+		mkdirSync(join(root, "--q--"));
+		const yesterday = startOfToday() - 1;
+		writeFileSync(join(root, "--p--", "a.jsonl"), line({ type: "session", cwd: "/p" }) + line(reply(1)) + line(reply(2, "anthropic", yesterday)));
+		// Older than today: still counted in the total.
+		writeFileSync(join(root, "--p--", "b.jsonl"), line({ type: "session", cwd: "/p" }) + line(reply(4, "openai-codex", yesterday)));
+		const old = new Date(yesterday);
+		utimesSync(join(root, "--p--", "b.jsonl"), old, old);
+		writeFileSync(join(root, "--wt--", "c.jsonl"), line({ type: "session", cwd: "/wt/sub" }) + line(children([{ runId: "r", usage: { cost: 0.5 } }])));
+		writeFileSync(join(root, "--q--", "open.jsonl"), line({ type: "session", cwd: "/q" }) + line(reply(100)));
+		const open = [{ file: join(root, "--q--", "open.jsonl"), cwd: "/q", entries: [reply(0.25)] }];
+
+		const spend = await new SavedSpend(root).byFolder(open, new Set(["openai-codex"]), (cwd) => (cwd.startsWith("/wt") ? "/p" : cwd));
+		expect(spend.get("/p")).toEqual({ today: 1.5, total: 3.5, listToday: 1.5, listTotal: 7.5 });
+		expect(spend.get("/q")).toEqual({ today: 0.25, total: 0.25, listToday: 0.25, listTotal: 0.25 });
 	});
 });

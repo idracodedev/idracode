@@ -603,7 +603,8 @@ try {
 	mkdirSync(otherSessions, { recursive: true });
 	writeFileSync(join(otherSessions, '2026-01-01T00-00-00-000Z_smoke.jsonl'),
 		JSON.stringify({ type: 'session', version: 3, id: 'smoke-other', timestamp: '2026-01-01T00:00:00.000Z', cwd: other }) + '\n' +
-		JSON.stringify({ type: 'message', id: 'm1', parentId: null, timestamp: '2026-01-01T00:00:01.000Z', message: { role: 'user', content: [{ type: 'text', text: 'Earlier work in the other project' }], timestamp: 1767225601000 } }) + '\n');
+		JSON.stringify({ type: 'message', id: 'm1', parentId: null, timestamp: '2026-01-01T00:00:01.000Z', message: { role: 'user', content: [{ type: 'text', text: 'Earlier work in the other project' }], timestamp: 1767225601000 } }) + '\n' +
+		JSON.stringify({ type: 'message', id: 'm2', parentId: 'm1', timestamp: '2026-01-01T00:00:02.000Z', message: { role: 'assistant', provider: 'anthropic', content: [{ type: 'text', text: 'Done.' }], usage: { cost: { total: 0.5 } }, timestamp: 1767225602000 } }) + '\n');
 	await runCommand('Show Projects');
 	await page.waitForSelector('.hydra-projects .hydra-project', { timeout: 15_000 });
 	const projectRows = () => page.$$eval('.hydra-projects .hydra-project', els => els.map(e => ({
@@ -621,6 +622,10 @@ try {
 	await page.waitForFunction(p => [...document.querySelectorAll('.hydra-projects .hydra-project')].some(e => e.dataset.path === p), other, { timeout: 10_000 });
 	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-projects .hydra-project-agent.saved')].some(e => /Earlier work/.test(e.textContent ?? '')), undefined, { timeout: 10_000 })
 		.catch(async () => { throw new Error('Saved session missing under the other project: ' + JSON.stringify(await projectRows())); });
+	// What its agents spent, from the saved session.
+	await page.waitForFunction(p => [...document.querySelectorAll('.hydra-projects .hydra-project')].find(e => e.dataset.path === p)?.querySelector('.hydra-project-cost:not([hidden])')?.textContent === '$0.50', other, { timeout: 15_000 })
+		.catch(async () => { throw new Error('Project cost: ' + await page.$$eval('.hydra-project-cost', els => els.map(e => e.outerHTML).join(' '))); });
+	console.log('PROJECT COST OK');
 	// New agent in the other project, from its row.
 	const otherRow = page.locator(`.hydra-projects .hydra-project[data-path="${other}"] .hydra-project-row`);
 	await otherRow.hover();

@@ -90,6 +90,20 @@ export interface SavedProject {
 	sessions: number;
 }
 
+/**
+ * What a project's agents spent, in US dollars at the models' list prices,
+ * subagents included (see `projectSpend`). Projects that spent nothing are left out.
+ */
+export interface ProjectSpend {
+	cwd: string;
+	/** Billed: leaves out models used through a subscription login. */
+	today: number;
+	total: number;
+	/** At list prices, subscription use included. */
+	listToday: number;
+	listTotal: number;
+}
+
 /** A session pi saved for a project (see `listSessions`). */
 export interface SavedSession {
 	sessionFile: string;
@@ -321,6 +335,8 @@ export type HostRequest =
 	| { id: number; method: "listAgents" }
 	/** Folders pi has saved sessions for, newest first. */
 	| { id: number; method: "listProjects" }
+	/** What agents spent per project, worktrees included, from every saved session. */
+	| { id: number; method: "projectSpend" }
 	/** Resume a saved session; returns its transcript so far. */
 	| { id: number; method: "openSession"; params: { sessionFile: string } }
 	/**
@@ -459,6 +475,7 @@ export interface HostResults {
 	listSessions: { sessions: SavedSession[] };
 	listAgents: { agents: LiveSession[] };
 	listProjects: { projects: SavedProject[] };
+	projectSpend: { projects: ProjectSpend[] };
 	openSession: OpenedSession;
 	attachSession: OpenedSession;
 	listProviders: { providers: ProviderInfo[] };

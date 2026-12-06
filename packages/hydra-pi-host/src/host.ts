@@ -27,7 +27,7 @@ import {
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
 import { readableError } from "./errors.js";
-import { billedCost, DailySpend, subagentCost } from "./spend.js";
+import { billedCost, type OpenSpend, SavedSpend, subagentCost } from "./spend.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
 import {
@@ -152,7 +152,10 @@ export class PiHost {
 	private readonly extraAllowance = new Map<string, number>();
 	/** Agents stopped for going over a limit, so it is said once per run. */
 	private readonly spendStopped = new Set<string>();
-	private dailySpend: DailySpend | undefined;
+	private savedSpendReader: SavedSpend | undefined;
+	private get savedSpend(): SavedSpend {
+		return (this.savedSpendReader ??= new SavedSpend(join(this.agentDir, "sessions")));
+	}
 
 	constructor(
 		private readonly send: Send,
@@ -237,6 +240,8 @@ export class PiHost {
 				return { agents: [...this.sessions.values()].map((e) => this.liveSession(e.session)) };
 			case "listProjects":
 				return { projects: await this.listProjects() };
+			case "projectSpend":
+				return this.projectSpend();
 			case "gitInfo":
 				return this.gitInfo(request.params.cwd);
 			case "listWorktrees":
@@ -1015,14 +1020,23 @@ export class PiHost {
 			limits.agent = { spent, limit: perAgent + (this.extraAllowance.get(session.sessionId) ?? 0) };
 		}
 		if (perDay && perDay > 0) {
-			this.dailySpend ??= new DailySpend(join(this.agentDir, "sessions"));
-			const open = [...this.sessions.values()].map(({ session: s }) => ({
-				file: s.sessionManager.getSessionFile(),
-				entries: s.sessionManager.getEntries(),
-			}));
-			limits.day = { spent: await this.dailySpend.today(open, subs), limit: perDay };
+			limits.day = { spent: await this.savedSpend.today(this.openSpend(), subs), limit: perDay };
 		}
 		return limits;
+	}
+
+	private openSpend(): OpenSpend[] {
+		return [...this.sessions.values()].map(({ session: s }) => ({
+			file: s.sessionManager.getSessionFile(),
+			cwd: s.sessionManager.getCwd(),
+			entries: s.sessionManager.getEntries(),
+		}));
+	}
+
+	/** What agents spent per project, worktrees included, from every saved session. */
+	private async projectSpend(): Promise<HostResults["projectSpend"]> {
+		const spend = await this.savedSpend.byFolder(this.openSpend(), await this.subscriptions(), (cwd) => this.worktrees.projectOf(cwd));
+		return { projects: [...spend].map(([cwd, s]) => ({ cwd, ...s })).filter((p) => p.listTotal > 0) };
 	}
 
 	/** The first limit `session` has reached, if any. */

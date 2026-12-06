@@ -18,7 +18,7 @@ import { IContextKeyService } from '../../../../platform/contextkey/common/conte
 import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
 import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
-import { IPiHostService, LiveSession, SavedSession, WorktreeInfo } from '../../../../platform/hydra/common/piHost.js';
+import { IPiHostService, LiveSession, ProjectSpend, SavedSession, WorktreeInfo } from '../../../../platform/hydra/common/piHost.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
@@ -40,6 +40,7 @@ import { branchLabel, finishWorktree, projectOf } from './worktrees.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IHydraAgentChanges } from './agentChanges.js';
+import { formatCost } from './usageFormat.js';
 
 const COLLAPSED_KEY = 'hydra.projects.collapsed';
 const RECENT_PER_PROJECT = 3;
@@ -59,6 +60,8 @@ export class ProjectsViewPane extends ViewPane {
 	private collapsed: Set<string>;
 	/** Saved sessions per project, fetched once per refresh. */
 	private readonly recent = new Map<string, Promise<SavedSession[]>>();
+	/** What each project's agents spent; read again at most every few seconds, as agents change often. */
+	private spend: { at: number; projects: Promise<Map<string, ProjectSpend>> } | undefined;
 	private readonly renderScheduler = this._register(new RunOnceScheduler(() => this.renderList(), 50));
 
 	constructor(
@@ -137,6 +140,7 @@ export class ProjectsViewPane extends ViewPane {
 
 	refresh(): Promise<void> {
 		this.recent.clear();
+		this.spend = undefined;
 		return this.hydraAgents.refresh();
 	}
 
@@ -156,6 +160,35 @@ export class ProjectsViewPane extends ViewPane {
 		for (const path of projects) {
 			this.renderProject(path, agents.filter(a => projectOf(a) === path));
 		}
+	}
+
+	private projectSpend(): Promise<Map<string, ProjectSpend>> {
+		if (!this.spend || Date.now() - this.spend.at > 10_000) {
+			const projects = this.piHost.call('projectSpend').then(r => new Map(r.projects.map(p => [p.cwd, p])), () => new Map<string, ProjectSpend>());
+			this.spend = { at: Date.now(), projects };
+		}
+		return this.spend.projects;
+	}
+
+	/** The project's spend, once known; nothing for a project that spent nothing. */
+	private renderSpend(cost: HTMLElement, path: string): void {
+		cost.hidden = true;
+		void this.projectSpend().then(projects => {
+			const spend = projects.get(path);
+			if (!spend || !cost.isConnected) {
+				return;
+			}
+			const covered = spend.listTotal - spend.total;
+			const onlySubscription = spend.total < 0.005 && covered > 0;
+			cost.hidden = false;
+			cost.textContent = formatCost(onlySubscription ? spend.listTotal : spend.total);
+			cost.classList.toggle('subscription', onlySubscription);
+			cost.title = [
+				localize('hydra.projectSpendTotal', "Agents here have spent {0} in all, {1} today", formatCost(spend.total), formatCost(spend.today)),
+				...(covered >= 0.005 ? [localize('hydra.projectSpendCovered', "Your subscriptions covered another {0} at list prices ({1} today)", formatCost(covered), formatCost(spend.listToday - spend.today))] : []),
+				localize('hydra.projectSpendNote', "At the models' list prices, subagents and worktrees included, from every saved pi session"),
+			].join('\n');
+		});
 	}
 
 	private renderProject(path: string, agents: readonly LiveSession[]): void {
@@ -185,6 +218,7 @@ export class ProjectsViewPane extends ViewPane {
 				? localize('hydra.projectWaiting', "{0} agents, {1} waiting for you", agents.length, waiting)
 				: localize('hydra.projectAgents', "{0} agents, {1} working", agents.length, busy);
 		}
+		this.renderSpend(append(row, $('span.hydra-project-cost')), path);
 		const actions = append(row, $('.hydra-project-actions'));
 		this.action(actions, Codicon.add, localize('hydra.newAgentHere', "New Agent in {0}", name), () => this.newAgentIn(path));
 		this.action(actions, Codicon.emptyWindow, localize('hydra.openNewWindow', "Open in New Window"), () => this.hostService.openWindow([{ folderUri: URI.file(path) }], { forceNewWindow: true }));
