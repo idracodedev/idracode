@@ -426,18 +426,24 @@ export class AgentViewPane extends ViewPane {
 		clearNode(this.usage);
 		const cost = append(this.usage, $('span.hydra-usage-cost'));
 		const { agent, day } = usage.limits ?? {};
-		cost.textContent = agent ? `${formatCost(agent.spent)} / ${formatLimit(agent.limit)}` : formatCost(usage.cost);
-		cost.classList.toggle('subscription', usage.subscription && !agent);
-		// Warn from 80% of whichever limit is closest.
-		const share = Math.max(agent ? agent.spent / agent.limit : 0, day ? day.spent / day.limit : 0);
+		// Show the limit that is closest; warn from 80% of it.
+		const agentShare = agent ? agent.spent / agent.limit : 0;
+		const dayShare = day ? day.spent / day.limit : 0;
+		const total = usage.cost + usage.subagentCost;
+		cost.textContent = day && dayShare >= agentShare
+			? localize('hydra.usageDayShort', "{0} / {1} today", formatCost(day.spent), formatLimit(day.limit))
+			: agent ? `${formatCost(agent.spent)} / ${formatLimit(agent.limit)}` : formatCost(total);
+		cost.classList.toggle('subscription', usage.subscription && !agent && !day);
+		const share = Math.max(agentShare, dayShare);
 		cost.classList.toggle('near-limit', share >= 0.8 && share < 1);
 		cost.classList.toggle('over-limit', share >= 1);
 		const t = usage.tokens;
 		const costLine = usage.subscription
 			? localize('hydra.usageCostSubscription', "{0} at list prices; your subscription covers it", formatCost(usage.cost))
-			: localize('hydra.usageCost', "{0} spent by this agent so far", formatCost(usage.cost));
+			: localize('hydra.usageCost', "{0} spent by this agent so far", formatCost(total));
 		cost.title = [
 			costLine,
+			...(usage.subagentCost > 0 ? [localize('hydra.usageSubagents', "Subagents it ran: {0} (background runs count once waited for)", formatCost(usage.subagentCost))] : []),
 			...(agent ? [localize('hydra.usageAgentLimit', "Limit for this agent: {0} of {1} billed", formatCost(agent.spent), formatLimit(agent.limit))] : []),
 			...(day ? [localize('hydra.usageDayLimit', "Today, all agents: {0} of {1}", formatCost(day.spent), formatLimit(day.limit))] : []),
 			localize('hydra.usageTokens', "Tokens: {0} in, {1} out, {2} cache read, {3} cache write", formatTokens(t.input), formatTokens(t.output), formatTokens(t.cacheRead), formatTokens(t.cacheWrite)),

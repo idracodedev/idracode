@@ -504,7 +504,12 @@ export interface SessionUsage {
 	context?: { tokens: number | null; window: number; percent: number | null };
 	/** Whether pi compacts on its own when the context gets full. */
 	autoCompaction: boolean;
-	/** Spend against the limits that are set. `agent.spent` leaves out subscription use. */
+	/** What its subagents cost, at list prices; not part of `cost`. */
+	subagentCost: number;
+	/**
+	 * Spend against the limits that are set, subagents included, leaving out
+	 * subscription use. They are checked after each model reply.
+	 */
 	limits?: { agent?: { spent: number; limit: number }; day?: { spent: number; limit: number } };
 }
 

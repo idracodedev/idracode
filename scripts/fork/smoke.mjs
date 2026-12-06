@@ -155,7 +155,7 @@ try {
 	mkdirSync(spentDir, { recursive: true });
 	writeFileSync(join(spentDir, 'spent.jsonl'), JSON.stringify({ type: 'message', message: { role: 'assistant', provider: 'anthropic', timestamp: Date.now(), usage: { cost: { total: 2 } } } }) + '\n');
 	writeUserSettings({ 'hydra.agent.spendLimitPerDay': 1, 'hydra.agent.spendLimitPerAgent': 5 });
-	await page.waitForFunction(() => /^\$[\d.]+ \/ \$5$/.test(document.querySelector('.hydra-agent .hydra-usage-cost')?.textContent ?? '') && document.querySelector('.hydra-agent .hydra-usage-cost')?.classList.contains('over-limit'), undefined, { timeout: 10_000 })
+	await page.waitForFunction(() => /^\$[\d.]+ \/ \$1 today$/.test(document.querySelector('.hydra-agent .hydra-usage-cost')?.textContent ?? '') && document.querySelector('.hydra-agent .hydra-usage-cost')?.classList.contains('over-limit'), undefined, { timeout: 10_000 })
 		.catch(async () => { throw new Error('Bar does not show the limit: ' + await page.$eval('.hydra-agent .hydra-usage-cost', e => e.textContent + ' ' + e.className)); });
 	await page.click('.hydra-agent .hydra-input');
 	await page.keyboard.type('One more question');

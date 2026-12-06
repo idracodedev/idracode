@@ -9,10 +9,34 @@ import { join } from "node:path";
 
 interface CostEntry {
 	type?: string;
-	message?: { role?: string; provider?: string; timestamp?: number; usage?: { cost?: { total?: number } } };
+	message?: {
+		role?: string;
+		provider?: string;
+		timestamp?: number;
+		usage?: { cost?: { total?: number } };
+		details?: SubagentDetails;
+	};
 }
 
-/** The billed cost of a session's model replies, optionally only those since `since` (ms). */
+/** A subagent's result as pi-subagents records it; `model` is usually `provider/id`. */
+interface ChildResult {
+	runId?: string;
+	sessionFile?: string;
+	model?: string;
+	usage?: { cost?: number | { total?: number } };
+}
+
+/** The details of a `subagent` (or wait) tool result. */
+interface SubagentDetails {
+	mode?: unknown;
+	results?: unknown;
+	completions?: { results?: ChildResult[] }[];
+}
+
+/**
+ * The billed cost of a session's model replies and of the subagents it ran,
+ * optionally only since `since` (ms).
+ */
 export function billedCost(entries: readonly unknown[], subscriptions: ReadonlySet<string>, since = 0): number {
 	let total = 0;
 	for (const entry of entries as CostEntry[]) {
@@ -21,6 +45,39 @@ export function billedCost(entries: readonly unknown[], subscriptions: ReadonlyS
 		if (m.provider && subscriptions.has(m.provider)) continue;
 		if ((m.timestamp ?? 0) < since) continue;
 		total += m.usage?.cost?.total ?? 0;
+	}
+	return total + subagentCost(entries, subscriptions, since);
+}
+
+/**
+ * What a session's subagents cost, from the results pi-subagents left in it:
+ * subagents that ran in the foreground, and background ones the agent waited
+ * for. A background run nobody waited on keeps its usage in pi-subagents'
+ * own files and is not counted. A child counts once, however often its
+ * result is repeated.
+ */
+export function subagentCost(entries: readonly unknown[], subscriptions: ReadonlySet<string>, since = 0): number {
+	let total = 0;
+	const seen = new Set<string>();
+	const add = (result: ChildResult) => {
+		const id = result.runId ? `run:${result.runId}` : result.sessionFile ? `session:${result.sessionFile}` : undefined;
+		if (id && seen.has(id)) return;
+		const raw = result.usage?.cost;
+		const cost = typeof raw === "number" ? raw : (raw?.total ?? 0);
+		if (!(cost > 0)) return;
+		if (id) seen.add(id);
+		const provider = result.model?.includes("/") ? result.model.slice(0, result.model.indexOf("/")) : undefined;
+		if (provider && subscriptions.has(provider)) return;
+		total += cost;
+	};
+	for (const entry of entries as CostEntry[]) {
+		const m = entry.message;
+		if (entry.type !== "message" || m?.role !== "toolResult") continue;
+		const details = m.details;
+		if (!details || typeof details.mode !== "string" || !Array.isArray(details.results)) continue;
+		if ((m.timestamp ?? 0) < since) continue;
+		for (const result of details.results as ChildResult[]) add(result ?? {});
+		for (const completion of details.completions ?? []) for (const result of completion?.results ?? []) add(result ?? {});
 	}
 	return total;
 }
@@ -73,14 +130,14 @@ export class DailySpend {
 	}
 }
 
-/** The assistant entries of a session file from `since` on; other lines are skipped unparsed. */
+/** The model replies and subagent results of a session file from `since` on; other lines are skipped unparsed. */
 async function readCostEntries(file: string, since: number): Promise<CostEntry[]> {
 	const entries: CostEntry[] = [];
 	const handle = await open(file, "r").catch(() => undefined);
 	if (!handle) return entries;
 	try {
 		for await (const line of handle.readLines()) {
-			if (!line.includes('"assistant"') || !line.includes('"cost"')) continue;
+			if (!line.includes('"cost"') || !(line.includes('"assistant"') || line.includes('"toolResult"'))) continue;
 			try {
 				const entry = JSON.parse(line) as CostEntry;
 				if ((entry.message?.timestamp ?? 0) >= since) entries.push(entry);

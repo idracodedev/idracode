@@ -26,7 +26,7 @@ import {
 	SHELL_TOOLS,
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
-import { billedCost, DailySpend } from "./spend.js";
+import { billedCost, DailySpend, subagentCost } from "./spend.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
 import {
@@ -682,7 +682,10 @@ export class PiHost {
 		const unsubscribe = session.subscribe((event) => {
 			const data = translate(event);
 			if (data) this.send({ event: "session", sessionId, data });
-			if (event.type === "turn_end") void this.enforceSpend(session).catch(() => undefined);
+			// After each model reply (before its tool calls run), and after each turn for subagents' results.
+			if ((event.type === "message_end" && event.message.role === "assistant") || event.type === "turn_end") {
+				void this.enforceSpend(session).catch(() => undefined);
+			}
 			if (event.type === "agent_end") this.spendStopped.delete(session.sessionId);
 		});
 		const entry: { session: AgentSession; unsubscribe: () => void; gate?: { dispose(): void } } = { session, unsubscribe };
@@ -978,6 +981,7 @@ export class PiHost {
 			tokens: { ...stats.tokens },
 			subscription,
 			autoCompaction: session.autoCompactionEnabled,
+			subagentCost: subagentCost(session.sessionManager.getEntries(), new Set()),
 			...(context ? { context: { tokens: context.tokens, window: context.contextWindow, percent: context.percent } } : {}),
 			...(limits.agent || limits.day ? { limits } : {}),
 		};
@@ -1018,7 +1022,7 @@ export class PiHost {
 		return undefined;
 	}
 
-	/** After each turn: stops a working agent that went over a limit. */
+	/** After each model reply and turn: stops a working agent that went over a limit. */
 	private async enforceSpend(session: AgentSession): Promise<void> {
 		const sessionId = session.sessionId;
 		if (this.spendStopped.has(sessionId) || !this.sessions.has(sessionId)) return;
