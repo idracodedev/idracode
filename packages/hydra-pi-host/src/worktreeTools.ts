@@ -82,10 +82,10 @@ export function registerWorktreeTools(
 			const { path, action, message } = params as { path: string; action: WorktreeAction; message?: string };
 			if (!ACTIONS.includes(action)) return text(`Unknown action ${String(action)}: use merge, keep or discard.`);
 			const record = worktrees.find(path);
-			if (!record || record.path !== path) return text(`${path} is not a worktree Hydra made. Use the path worktree_create returned.`);
+			if (!record || record.path !== path) return text(`${path} is not a worktree Idra made. Use the path worktree_create returned.`);
 			if (record.project !== worktrees.projectOf(ctx.cwd)) return text(`${path} belongs to another project (${record.project}).`);
 			if (isInside(path, ctx.cwd)) return text("You are working inside that worktree; only the agent that made it can finish it.");
-			if (deps.inUse(path)) return text(`A Hydra agent is open in ${path}. It has to be closed first; ask the user.`);
+			if (deps.inUse(path)) return text(`An Idra agent is open in ${path}. It has to be closed first; ask the user.`);
 			try {
 				return text((await worktrees.finish(path, action, message)).summary);
 			} catch (err) {

@@ -50,7 +50,7 @@ export interface ChildCallReply {
 	block?: string;
 }
 
-const UNREACHABLE = "Hydra is not running, so it can't approve this subagent's tool call. Stop and report what you need.";
+const UNREACHABLE = "Idra is not running, so it can't approve this subagent's tool call. Stop and report what you need.";
 
 /** Sends one message and waits for one reply line; aborting closes the connection, which cancels the request. */
 function exchange(target: ChildGateTarget, message: ChildGateMessage, signal?: AbortSignal): Promise<ChildCallReply> {

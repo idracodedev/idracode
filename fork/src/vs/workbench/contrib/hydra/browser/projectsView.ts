@@ -330,7 +330,7 @@ export class ProjectsViewPane extends ViewPane {
 	 * Explorer. The window's folders are swapped in place rather than the
 	 * window reopened: editors stay open and nothing reloads (the first switch
 	 * turns the window into an untitled multi-root workspace, which restarts
-	 * the extension host once). `hydra.projects.reloadOnSwitch` reopens instead.
+	 * the extension host once). `idra.projects.reloadOnSwitch` reopens instead.
 	 */
 	private async openProject(path: string): Promise<void> {
 		const uri = URI.file(path);

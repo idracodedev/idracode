@@ -1,6 +1,6 @@
 {
 	"$schema": "vscode://schemas/color-theme",
-	"name": "Hydra Light",
+	"name": "Idra Light",
 	"include": "./2026-light.json",
 	"type": "light",
 	"colors": {

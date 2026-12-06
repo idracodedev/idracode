@@ -172,8 +172,8 @@ export class PiSettingsEditor extends EditorPane {
 
 		// Header
 		const header = append(page, $('header.hps-header'));
-		append(header, $('h1.hps-title', undefined, localize('hydra.ps.title', "Hydra settings")));
-		append(header, $('p.hps-lede', undefined, localize('hydra.ps.lede', "Which models Hydra uses where, and the providers, keys and packages behind them. Providers and packages are pi's own: the pi CLI reads the same files, so what you change there applies here too.")));
+		append(header, $('h1.hps-title', undefined, localize('hydra.ps.title', "Idra settings")));
+		append(header, $('p.hps-lede', undefined, localize('hydra.ps.lede', "Which models Idra uses where, and the providers, keys and packages behind them. Providers and packages are pi's own: the pi CLI reads the same files, so what you change there applies here too.")));
 		this.meta = append(header, $('.hps-meta'));
 
 		// Models
@@ -183,7 +183,7 @@ export class PiSettingsEditor extends EditorPane {
 
 		// Behavior
 		const behavior = this.section(page, localize('hydra.ps.behavior', "Behavior"),
-			localize('hydra.ps.behaviorDesc', "Stored in Hydra's settings, like the models above."));
+			localize('hydra.ps.behaviorDesc', "Stored in Idra's settings, like the models above."));
 		this.behaviorEl = append(behavior, $('.hps-rows'));
 		this._register(this.configuration.onDidChangeConfiguration(e => {
 			if (MODEL_SETTINGS.some(key => e.affectsConfiguration(key))) {
@@ -493,7 +493,7 @@ export class PiSettingsEditor extends EditorPane {
 		const { confirmed } = await this.dialogs.confirm({
 			message: localize('hydra.ps.removeQ', "Remove {0}?", pkg.source),
 			detail: pkg.scope === 'user'
-				? localize('hydra.ps.removeUser', "It is removed for every project, in Hydra and in the pi CLI.")
+				? localize('hydra.ps.removeUser', "It is removed for every project, in Idra and in the pi CLI.")
 				: localize('hydra.ps.removeProject', "It is removed from this workspace's .pi/settings.json."),
 			primaryButton: localize('hydra.ps.removeOk', "Remove"),
 		});

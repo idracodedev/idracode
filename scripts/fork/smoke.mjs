@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 const vscode = resolve(process.argv[2] ?? "vscode");
 const out = resolve(process.argv[3] ?? ".smoke");
 mkdirSync(out, { recursive: true });
-const theme = process.argv[4] ?? 'Hydra Light';
+const theme = process.argv[4] ?? 'Idra Light';
 const slug = theme.toLowerCase().replace(/\W+/g, '-');
 const require = createRequire(join(vscode, 'package.json'));
 const { _electron } = require('playwright-core');
@@ -25,9 +25,9 @@ const baseSettings = {
 	'workbench.startupEditor': 'none',
 	'window.titleBarStyle': 'custom',
 	'window.dialogStyle': 'custom',
-	'hydra.inlineEdit.model': 'hydra-faux/faux-1',
-	'hydra.autocomplete.model': 'hydra-faux/faux-1',
-	'hydra.autocomplete.debounceMs': 100,
+	'idra.inlineEdit.model': 'hydra-faux/faux-1',
+	'idra.autocomplete.model': 'hydra-faux/faux-1',
+	'idra.autocomplete.debounceMs': 100,
 };
 const writeUserSettings = (extra = {}) => writeFileSync(join(userData, 'User', 'settings.json'), JSON.stringify({ ...baseSettings, ...extra }));
 writeUserSettings();
@@ -50,7 +50,7 @@ git(workspace, 'commit', '-q', '-m', 'start');
 const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$/i.test(k)));
 
 const app = await _electron.launch({
-	executablePath: join(vscode, '.build/electron/Hydra Code.app/Contents/MacOS/Hydra Code'),
+	executablePath: join(vscode, '.build/electron/Idra Code.app/Contents/MacOS/Idra'),
 	args: [vscode, `--user-data-dir=${userData}`, `--extensions-dir=${join(userData, 'ext')}`, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', workspace],
 	env: { ...isolatedEnv, PI_CODING_AGENT_DIR: agentDir, HYDRA_WORKTREE_ROOT: worktreeRoot, HYDRA_PI_FAUX: '1', NODE_ENV: 'development', VSCODE_DEV: '1', VSCODE_CLI: '1' },
 	cwd: vscode,
@@ -81,7 +81,7 @@ try {
 		await page.waitForTimeout(800);
 	};
 
-	await runCommand('Hydra: Focus Agent');
+	await runCommand('Idra: Focus Agent');
 	await page.waitForSelector('.hydra-agent .hydra-input', { timeout: 15_000 });
 	await page.screenshot({ path: join(out, 'agent-empty.png') });
 
@@ -154,7 +154,7 @@ try {
 	const spentDir = join(agentDir, 'sessions', '--elsewhere--');
 	mkdirSync(spentDir, { recursive: true });
 	writeFileSync(join(spentDir, 'spent.jsonl'), JSON.stringify({ type: 'message', message: { role: 'assistant', provider: 'anthropic', timestamp: Date.now(), usage: { cost: { total: 2 } } } }) + '\n');
-	writeUserSettings({ 'hydra.agent.spendLimitPerDay': 1, 'hydra.agent.spendLimitPerAgent': 5 });
+	writeUserSettings({ 'idra.agent.spendLimitPerDay': 1, 'idra.agent.spendLimitPerAgent': 5 });
 	await page.waitForFunction(() => /^\$[\d.]+ \/ \$1 today$/.test(document.querySelector('.hydra-agent .hydra-usage-cost')?.textContent ?? '') && document.querySelector('.hydra-agent .hydra-usage-cost')?.classList.contains('over-limit'), undefined, { timeout: 10_000 })
 		.catch(async () => { throw new Error('Bar does not show the limit: ' + await page.$eval('.hydra-agent .hydra-usage-cost', e => e.textContent + ' ' + e.className)); });
 	await page.click('.hydra-agent .hydra-input');
@@ -210,7 +210,7 @@ try {
 	await waitLayout(l => l.editor > 200 && l.agent > 200, 'Cmd+E did not go back to the code');
 	await page.click('.hydra-agent .hydra-step-target.hydra-file-link', { modifiers: ['Meta'] });
 	await waitLayout(l => l.agent === 0 && l.editor > l.window * 0.5, 'Cmd+click did not open a full editor');
-	await runCommand('Hydra: Focus Agent');
+	await runCommand('Idra: Focus Agent');
 	await waitLayout(l => l.agent > 200 && l.editor > 200, 'The agent did not come back');
 	console.log('AGENT VIEW: file links, Cmd+E agent-only and back, link opens beside, Cmd+click full OK', JSON.stringify({ agentOnly, beside }));
 
@@ -226,7 +226,7 @@ try {
 	console.log('MODEL SWITCH: open agent now on', label);
 
 	// New agent, then reopen the first one from the recent list.
-	await runCommand('Hydra: New Agent');
+	await runCommand('Idra: New Agent');
 	await page.waitForSelector('.hydra-agent .hydra-recent-item', { timeout: 15_000 });
 	await page.screenshot({ path: join(out, `agent-recent-${slug}.png`) });
 	await page.click('.hydra-agent .hydra-recent-item');
@@ -266,7 +266,7 @@ try {
 	await page.keyboard.press('Shift+ArrowDown');
 	await page.keyboard.press('Shift+ArrowDown');
 	await page.keyboard.press('Meta+C');
-	await runCommand('Hydra: Focus Agent');
+	await runCommand('Idra: Focus Agent');
 	await page.keyboard.press('Meta+V');
 	await page.waitForTimeout(300);
 	const pasted = await page.$eval('.hydra-agent .hydra-input', el => ({ label: el.querySelector('.hydra-pill')?.getAttribute('data-label') ?? '', shown: el.querySelector('.hydra-pill')?.textContent ?? '', text: el.textContent }));
@@ -305,7 +305,13 @@ try {
 	await page.waitForSelector('.hydra-inline-edit-added', { timeout: 10_000 });
 	await page.keyboard.press('Meta+Enter');
 	await page.waitForSelector('.hydra-inline-edit-input', { state: 'detached', timeout: 5_000 });
-	if (!/faux edit: second try/.test(await editorText()) || await page.$('.hydra-inline-edit-added')) { throw new Error('Accept did not keep the edit cleanly'); }
+	// The editor redraws the accepted text and drops the highlight a frame later.
+	let accepted = false;
+	for (let i = 0; i < 20 && !accepted; i++) {
+		accepted = /faux edit: second try/.test(await editorText()) && !await page.$('.hydra-inline-edit-added');
+		if (!accepted) { await page.waitForTimeout(100); }
+	}
+	if (!accepted) { throw new Error('Accept did not keep the edit cleanly'); }
 	await page.keyboard.press('Meta+Z');
 	await page.waitForTimeout(300);
 	if (/faux edit/.test(await editorText())) { throw new Error('Undo did not remove the accepted edit'); }
@@ -368,7 +374,7 @@ try {
 	};
 	const agentEdit = async () => {
 		const done = await page.$$eval('.hydra-agent .hydra-prose', els => els.filter(e => /ready for review/.test(e.textContent ?? '')).length);
-		await runCommand('Hydra: Focus Agent');
+		await runCommand('Idra: Focus Agent');
 		await page.keyboard.type(`faux-edit ${fixture}`);
 		await page.keyboard.press('Enter');
 		await page.waitForFunction(n => [...document.querySelectorAll('.hydra-agent .hydra-prose')].filter(e => /ready for review/.test(e.textContent ?? '')).length > n, done, { timeout: 30_000 });
@@ -421,7 +427,7 @@ try {
 	// Shell commands: the faux model's `faux-shell` appends a line with printf. It waits for Run or Skip.
 	const proseCount = (re) => page.$$eval('.hydra-agent .hydra-prose', (els, src) => els.filter(e => new RegExp(src).test(e.textContent ?? '')).length, re);
 	const agentShell = async () => {
-		await runCommand('Hydra: Focus Agent');
+		await runCommand('Idra: Focus Agent');
 		await page.keyboard.type(`faux-shell ${fixture}`);
 		await page.keyboard.press('Enter');
 		await page.waitForSelector('.hydra-agent .hydra-approval:not(.settled)', { timeout: 30_000 });
@@ -559,7 +565,7 @@ try {
 	// Several agents: a second one asks while the user looks at the first; its
 	// question waits (tab status, badge) and is answered after switching back.
 	const tabs = () => page.$$eval('.hydra-agent .hydra-agent-tabs:not([hidden]) .hydra-agent-tab', els => els.map(e => ({ title: e.querySelector('.hydra-agent-title')?.textContent ?? '', status: e.dataset.status ?? '', current: e.classList.contains('current'), draft: e.classList.contains('draft') })));
-	await runCommand('Hydra: New Agent');
+	await runCommand('Idra: New Agent');
 	const draftTabs = await tabs();
 	if (draftTabs.length !== 2 || !draftTabs[1].draft || !draftTabs[1].current) { throw new Error('New agent tabs: ' + JSON.stringify(draftTabs)); }
 	await page.click('.hydra-agent .hydra-input');
@@ -614,7 +620,7 @@ try {
 	})));
 	const firstRows = await projectRows();
 	if (firstRows.length !== 1 || firstRows[0].path !== workspace || !firstRows[0].open || firstRows[0].agents.length !== 1) { throw new Error('Projects before adding: ' + JSON.stringify(firstRows)); }
-	await page.click('.pane-header .codicon-new-folder, .title-actions .codicon-new-folder').catch(() => runCommand('Hydra: Add Project'));
+	await page.click('.pane-header .codicon-new-folder, .title-actions .codicon-new-folder').catch(() => runCommand('Idra: Add Project'));
 	await page.waitForSelector('.quick-input-widget input', { state: 'visible' });
 	await page.keyboard.type('other-project');
 	await page.waitForTimeout(500);
@@ -705,7 +711,7 @@ try {
 	// Own worktree: off by default, turned on in the composer for one agent;
 	// the agent runs on branch hydra/<words>, listed under its project, and
 	// is merged back from its branch chip.
-	await runCommand('Hydra: New Agent');
+	await runCommand('Idra: New Agent');
 	const worktreeChip = '.hydra-agent .hydra-worktree-chip';
 	await page.waitForFunction(s => { const c = document.querySelector(s); return c && !c.hidden && c.getAttribute('aria-pressed') === 'false'; }, worktreeChip, { timeout: 10_000 })
 		.catch(async () => { throw new Error('No "Own worktree" toggle for a new agent in a git repository: ' + await page.$eval(worktreeChip, e => e.hidden + ' ' + e.outerHTML)); });
@@ -779,7 +785,7 @@ try {
 	await page.keyboard.press('Enter');
 	await page.waitForFunction(() => !document.querySelector('.hydra-agent .hydra-stop:not([hidden])'), undefined, { timeout: 30_000 });
 	await page.waitForTimeout(400);
-	await runCommand('Hydra: Inspect Last Model Request');
+	await runCommand('Idra: Inspect Last Model Request');
 	await page.waitForFunction(() => /"messages"/.test(document.querySelector('.editor-group-container.active .monaco-editor .view-lines')?.textContent ?? ''), undefined, { timeout: 10_000 })
 		.catch(async () => { throw new Error('The request inspector shows no request body: ' + await page.$eval('.editor-group-container.active', e => e.textContent?.slice(0, 400)).catch(() => 'no editor')); });
 	// The prompt is far down the body; find it with the editor's Find widget.
@@ -795,7 +801,7 @@ try {
 	if (!requestTab.includes('last-request.json')) { throw new Error('Inspector tab: ' + requestTab); }
 	await page.screenshot({ path: join(out, `harness-${slug}.png`) });
 	// Reload keeps the chat and the switched-off tool.
-	await runCommand('Hydra: Reload Agent Harness');
+	await runCommand('Idra: Reload Agent Harness');
 	await page.waitForTimeout(1_000);
 	const toolsAfter = await harnessTools();
 	if (!toolsAfter.some(t => t.name === 'bash' && !t.on)) { throw new Error('Reload switched bash back on: ' + JSON.stringify(toolsAfter)); }
@@ -849,7 +855,7 @@ try {
 	console.log('CHECKPOINT FILES:', saved.length, 'saved');
 
 	// Pi Settings page: providers from the host, and npm search results.
-	await runCommand('Hydra: Open Settings');
+	await runCommand('Idra: Open Settings');
 	await page.waitForSelector('.hydra-pi-settings .hps-section', { timeout: 15_000 });
 	await page.waitForFunction(() => !document.querySelector('.hydra-pi-settings')?.innerText.includes('Searching npm'), undefined, { timeout: 30_000 }).catch(() => { });
 	await page.waitForTimeout(800);
@@ -859,20 +865,20 @@ try {
 	await page.screenshot({ path: join(out, `pi-settings-packages-${slug}.png`) });
 	const settingsText = await page.$eval('.hydra-pi-settings', el => el.innerText);
 	console.log('PI SETTINGS:\n' + settingsText.slice(0, 1500));
-	const modelRows = await page.$$eval('.hydra-pi-settings .hps-row[data-setting^="hydra."]', els => els.map(e => e.dataset.setting));
-	if (!modelRows.includes('hydra.autocomplete.model') || !modelRows.includes('hydra.inlineEdit.model')) { throw new Error('Hydra settings rows missing: ' + modelRows.join(', ')); }
-	for (const row of ['hydra.agent.permissionMode', 'hydra.agent.reviewModel', 'hydra.agent.allowedCommands', 'hydra.agent.worktree']) {
+	const modelRows = await page.$$eval('.hydra-pi-settings .hps-row[data-setting^="idra."]', els => els.map(e => e.dataset.setting));
+	if (!modelRows.includes('idra.autocomplete.model') || !modelRows.includes('idra.inlineEdit.model')) { throw new Error('Idra settings rows missing: ' + modelRows.join(', ')); }
+	for (const row of ['idra.agent.permissionMode', 'idra.agent.reviewModel', 'idra.agent.allowedCommands', 'idra.agent.worktree']) {
 		if (!modelRows.includes(row)) { throw new Error(row + ' row missing: ' + modelRows.join(', ')); }
 	}
-	const modeRow = page.locator('.hydra-pi-settings .hps-row[data-setting="hydra.agent.permissionMode"]');
+	const modeRow = page.locator('.hydra-pi-settings .hps-row[data-setting="idra.agent.permissionMode"]');
 	await modeRow.locator('select').selectOption('auto');
 	await page.waitForFunction(() => document.querySelector('.hydra-agent .hydra-mode')?.textContent?.trim() === 'Auto', undefined, { timeout: 5_000 });
-	await page.waitForFunction(() => /reviewer model is set under Models/.test(document.querySelector('.hydra-pi-settings .hps-row[data-setting="hydra.agent.permissionMode"]')?.textContent ?? ''), undefined, { timeout: 5_000 });
+	await page.waitForFunction(() => /reviewer model is set under Models/.test(document.querySelector('.hydra-pi-settings .hps-row[data-setting="idra.agent.permissionMode"]')?.textContent ?? ''), undefined, { timeout: 5_000 });
 	await modeRow.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: join(out, `pi-settings-mode-${slug}.png`) });
 	await modeRow.locator('select').selectOption('ask');
 	console.log('PERMISSION MODE: settings select drives the composer pill OK');
-	const allowedRow = page.locator('.hydra-pi-settings .hps-row[data-setting="hydra.agent.allowedCommands"]');
+	const allowedRow = page.locator('.hydra-pi-settings .hps-row[data-setting="idra.agent.allowedCommands"]');
 	// The page re-renders when the mode setting lands, which can wipe what was typed: try again.
 	for (let attempt = 0; ; attempt++) {
 		await allowedRow.locator('input').fill('npm test');
@@ -931,7 +937,7 @@ try {
 	console.log('COPILOT: hidden');
 
 	// Open the settings page twice (reuses the one input) and let it sit, to catch late errors.
-	await runCommand('Hydra: Open Settings');
+	await runCommand('Idra: Open Settings');
 	await page.waitForTimeout(9000);
 	console.log('CONSOLE ERRORS:', consoleErrors.length ? '\n' + consoleErrors.join('\n---\n') : 'none');
 } catch (err) {

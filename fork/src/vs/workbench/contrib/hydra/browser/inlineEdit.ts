@@ -82,9 +82,9 @@ class InlineEditWidget extends ZoneWidget {
 		this.status = append(footer, $('span.hydra-inline-edit-status'));
 		this.actions = append(footer, $('span.hydra-inline-edit-actions'));
 		this.accept = append(this.actions, $('button.hydra-inline-edit-accept', { type: 'button' })) as HTMLButtonElement;
-		this.accept.textContent = localize('hydra.inlineEdit.accept', "Accept ⌘⏎");
+		this.accept.textContent = localize('idra.inlineEdit.accept', "Accept ⌘⏎");
 		this.reject = append(this.actions, $('button.hydra-inline-edit-reject', { type: 'button' })) as HTMLButtonElement;
-		this.reject.textContent = localize('hydra.inlineEdit.reject', "Reject ⌘⌫");
+		this.reject.textContent = localize('idra.inlineEdit.reject', "Reject ⌘⌫");
 		this._disposables.add(addDisposableListener(this.input, EventType.INPUT, () => this.fit()));
 	}
 
@@ -120,7 +120,7 @@ class InlineEditWidget extends ZoneWidget {
 /** Cmd+K in the editor: rewrite the selection (or write code at the cursor) from an instruction. */
 export class InlineEditController extends Disposable implements IEditorContribution {
 
-	static readonly ID = 'hydra.inlineEdit';
+	static readonly ID = 'idra.inlineEdit';
 
 	static get(editor: ICodeEditor): InlineEditController | null {
 		return editor.getContribution<InlineEditController>(InlineEditController.ID);
@@ -334,7 +334,7 @@ export class InlineEditController extends Disposable implements IEditorContribut
 			replacement = text;
 		}
 		this.editor.pushUndoStop();
-		this.editor.executeEdits('hydra.inlineEdit', [{ range: target, text: replacement }]);
+		this.editor.executeEdits('idra.inlineEdit', [{ range: target, text: replacement }]);
 		this.editor.pushUndoStop();
 		if (firstEdit && edit.insertBelow) {
 			// Reject puts back the original line; the tracked range now spans it and the new code.
@@ -410,7 +410,7 @@ export class InlineEditController extends Disposable implements IEditorContribut
 		const range = this.edit?.range.getRange(0);
 		if (this.edit && range && this.reviewing.get()) {
 			this.editor.pushUndoStop();
-			this.editor.executeEdits('hydra.inlineEdit', [{ range, text: this.edit.original.join(this.editor.getModel()?.getEOL() ?? '\n') }]);
+			this.editor.executeEdits('idra.inlineEdit', [{ range, text: this.edit.original.join(this.editor.getModel()?.getEOL() ?? '\n') }]);
 			this.editor.pushUndoStop();
 		}
 		this.close();
@@ -472,8 +472,8 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.inlineEdit,
-			title: localize2('hydra.inlineEdit', "Edit Selection with Agent"),
-			category: localize2('hydra.category', "Hydra"),
+			title: localize2('idra.inlineEdit', "Edit Selection with Agent"),
+			category: localize2('hydra.category', "Idra"),
 			f1: true,
 			precondition: ContextKeyExpr.and(EditorContextKeys.writable),
 			keybinding: {

@@ -22,6 +22,7 @@ import { IViewContainersRegistry, IViewsRegistry, ViewContainer, ViewContainerLo
 import { IViewsService } from '../../../services/views/common/viewsService.js';
 import { IWorkbenchLayoutService } from '../../../services/layout/browser/layoutService.js';
 import { AuxiliaryBarMaximizedContext } from '../../../common/contextkeys.js';
+import { Extensions as WorkbenchExtensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
 import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
 import { EditorExtensions, IEditorFactoryRegistry, IEditorSerializer } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
@@ -40,8 +41,8 @@ import { PiSettingsEditorInput } from './piSettingsEditorInput.js';
 import { HYDRA_AGENT_CONTAINER_ID, HYDRA_HARNESS_CONTAINER_ID, HYDRA_PROJECTS_CONTAINER_ID, HydraCommands, HydraSettings } from './hydra.js';
 import { DEFAULT_PERMISSION_MODE, PERMISSION_MODES, permissionModeInfo } from './permissionModes.js';
 
-const agentIcon = registerIcon('hydra-agent-view-icon', Codicon.commentDiscussion, localize('hydra.agentIcon', "View icon of the Hydra agent view."));
-const category = localize2('hydra.category', "Hydra");
+const agentIcon = registerIcon('hydra-agent-view-icon', Codicon.commentDiscussion, localize('hydra.agentIcon', "View icon of the Idra agent view."));
+const category = localize2('hydra.category', "Idra");
 
 // --- view ---------------------------------------------------------------------------------------
 
@@ -66,14 +67,14 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	canMoveView: true,
 	openCommandActionDescriptor: {
 		id: HydraCommands.focusAgent,
-		title: localize2('hydra.focusAgent', "Focus Agent"),
+		title: localize2('idra.focusAgent', "Focus Agent"),
 		order: 0,
 	},
 }], container);
 
 // --- projects ------------------------------------------------------------------------------------
 
-const projectsIcon = registerIcon('hydra-projects-view-icon', Codicon.folderLibrary, localize('hydra.projectsIcon', "View icon of the Hydra projects view."));
+const projectsIcon = registerIcon('hydra-projects-view-icon', Codicon.folderLibrary, localize('hydra.projectsIcon', "View icon of the Idra projects view."));
 
 const projectsContainer: ViewContainer = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).registerViewContainer({
 	id: HYDRA_PROJECTS_CONTAINER_ID,
@@ -96,7 +97,7 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	canMoveView: true,
 	openCommandActionDescriptor: {
 		id: HydraCommands.showProjects,
-		title: localize2('hydra.showProjects', "Show Projects"),
+		title: localize2('idra.showProjects', "Show Projects"),
 		order: 0,
 	},
 }], projectsContainer);
@@ -105,7 +106,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.addProject,
-			title: localize2('hydra.addProject', "Add Project…"),
+			title: localize2('idra.addProject', "Add Project…"),
 			category,
 			icon: Codicon.newFolder,
 			f1: true,
@@ -122,7 +123,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.refreshProjects,
-			title: localize2('hydra.refreshProjects', "Refresh Projects"),
+			title: localize2('idra.refreshProjects', "Refresh Projects"),
 			category,
 			icon: Codicon.refresh,
 			menu: { id: MenuId.ViewTitle, when: ContextKeyExpr.equals('view', ProjectsViewPane.ID), group: 'navigation', order: 1 },
@@ -135,7 +136,7 @@ registerAction2(class extends Action2 {
 
 // --- harness -------------------------------------------------------------------------------------
 
-const harnessIcon = registerIcon('hydra-harness-view-icon', Codicon.layers, localize('hydra.harnessIcon', "View icon of the Hydra harness view."));
+const harnessIcon = registerIcon('hydra-harness-view-icon', Codicon.layers, localize('hydra.harnessIcon', "View icon of the Idra harness view."));
 
 const harnessContainer: ViewContainer = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).registerViewContainer({
 	id: HYDRA_HARNESS_CONTAINER_ID,
@@ -158,7 +159,7 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	canMoveView: true,
 	openCommandActionDescriptor: {
 		id: HydraCommands.showHarness,
-		title: localize2('hydra.showHarness', "Show Harness"),
+		title: localize2('idra.showHarness', "Show Harness"),
 		order: 0,
 	},
 }], harnessContainer);
@@ -213,7 +214,7 @@ registerAction2(class extends Action2 {
 // --- pi settings page ---------------------------------------------------------------------------
 
 Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
-	EditorPaneDescriptor.create(PiSettingsEditor, PiSettingsEditor.ID, localize('hydra.piSettingsEditor', "Hydra Settings")),
+	EditorPaneDescriptor.create(PiSettingsEditor, PiSettingsEditor.ID, localize('hydra.piSettingsEditor', "Idra Settings")),
 	[new SyncDescriptor(PiSettingsEditorInput)],
 );
 
@@ -235,7 +236,7 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
 	id: 'hydra',
-	title: localize('hydra.settings', "Hydra"),
+	title: localize('hydra.settings', "Idra"),
 	type: 'object',
 	properties: {
 		[HydraSettings.model]: {
@@ -263,7 +264,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			enumDescriptions: PERMISSION_MODES.map(m => m.description),
 			default: DEFAULT_PERMISSION_MODE,
 			scope: ConfigurationScope.APPLICATION,
-			markdownDescription: localize('hydra.permissionMode', "What the agent may do without asking. Package tools (MCP, subagents, web access...) follow the same rule as shell commands. Entries in `#hydra.agent.allowedCommands#` never ask. Switch with Shift+Tab in the agent's message box."),
+			markdownDescription: localize('hydra.permissionMode', "What the agent may do without asking. Package tools (MCP, subagents, web access...) follow the same rule as shell commands. Entries in `#idra.agent.allowedCommands#` never ask. Switch with Shift+Tab in the agent's message box."),
 		},
 		[HydraSettings.reviewModel]: {
 			type: 'string',
@@ -325,13 +326,13 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'string',
 			default: '',
 			scope: ConfigurationScope.APPLICATION,
-			markdownDescription: localize('hydra.inlineEditModel', "Model for inline edits (Cmd+K / Ctrl+K in the editor), as `provider/model-id`. Pick a fast one. Empty uses `#hydra.agent.model#`."),
+			markdownDescription: localize('hydra.inlineEditModel', "Model for inline edits (Cmd+K / Ctrl+K in the editor), as `provider/model-id`. Pick a fast one. Empty uses `#idra.agent.model#`."),
 		},
 		[HydraSettings.autocompleteEnabled]: {
 			type: 'boolean',
 			default: true,
 			scope: ConfigurationScope.APPLICATION,
-			markdownDescription: localize('hydra.autocompleteEnabled', "Suggest completions as ghost text while you type, accepted with Tab. Needs `#hydra.autocomplete.model#`."),
+			markdownDescription: localize('hydra.autocompleteEnabled', "Suggest completions as ghost text while you type, accepted with Tab. Needs `#idra.autocomplete.model#`."),
 		},
 		[HydraSettings.autocompleteModel]: {
 			type: 'string',
@@ -352,10 +353,32 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 
 // The agent is pi's, not Copilot's: turn off the built-in chat (Copilot sign-in prompts,
 // Copilot/Codex status items, the chat view) by default. Users can still opt back in.
+// Before the product was called Idra, its settings were `hydra.*` and its themes Hydra Dark and Light.
+const renamedThemes: Record<string, string> = { 'Hydra Dark': 'Idra Dark', 'Hydra Light': 'Idra Light' };
+Registry.as<IConfigurationMigrationRegistry>(WorkbenchExtensions.ConfigurationMigration).registerConfigurationMigrations([
+	...[
+		HydraSettings.model, HydraSettings.persistSessions, HydraSettings.includeEditorContext, HydraSettings.inlineEditModel,
+		HydraSettings.autocompleteEnabled, HydraSettings.autocompleteModel, HydraSettings.autocompleteDelay, HydraSettings.permissionMode,
+		HydraSettings.reviewModel, HydraSettings.allowedCommands, HydraSettings.agentScope, HydraSettings.reloadOnSwitch,
+		HydraSettings.worktree, HydraSettings.spendLimitPerAgent, HydraSettings.spendLimitPerDay,
+	].map(key => {
+		const old = key.replace(/^idra\./, 'hydra.');
+		return {
+			key: old,
+			includeApplication: true,
+			migrateFn: (value: unknown) => [[key, { value }], [old, { value: undefined }]] as [string, { value: unknown }][],
+		};
+	}),
+	...['workbench.colorTheme', 'workbench.preferredDarkColorTheme', 'workbench.preferredLightColorTheme'].map(key => ({
+		key,
+		migrateFn: (value: unknown) => typeof value === 'string' && renamedThemes[value] ? { value: renamedThemes[value] } : [],
+	})),
+]);
+
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{
 	// Switching projects in place goes through an untitled workspace; don't ask to save it on close.
 	overrides: { 'chat.disableAIFeatures': true, 'window.confirmSaveUntitledWorkspace': false },
-	source: { id: 'hydra', displayName: 'Hydra Code' },
+	source: { id: 'hydra', displayName: 'Idra' },
 }]);
 
 // --- commands -----------------------------------------------------------------------------------
@@ -377,7 +400,7 @@ async function pickProvider(accessor: ServicesAccessor, placeHolder: string, onl
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: HydraCommands.setApiKey, title: localize2('hydra.setApiKey', "Set API Key"), category, f1: true });
+		super({ id: HydraCommands.setApiKey, title: localize2('idra.setApiKey', "Set API Key"), category, f1: true });
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const piHost = accessor.get(IPiHostService);
@@ -402,7 +425,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: HydraCommands.removeApiKey, title: localize2('hydra.removeApiKey', "Remove API Key"), category, f1: true });
+		super({ id: HydraCommands.removeApiKey, title: localize2('idra.removeApiKey', "Remove API Key"), category, f1: true });
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const piHost = accessor.get(IPiHostService);
@@ -420,7 +443,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: HydraCommands.selectModel, title: localize2('hydra.selectModel', "Select Model"), category, f1: true });
+		super({ id: HydraCommands.selectModel, title: localize2('idra.selectModel', "Select Model"), category, f1: true });
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const piHost = accessor.get(IPiHostService);
@@ -455,7 +478,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: HydraCommands.selectPermissionMode, title: localize2('hydra.selectPermissionMode', "Select Permission Mode"), category, f1: true });
+		super({ id: HydraCommands.selectPermissionMode, title: localize2('idra.selectPermissionMode', "Select Permission Mode"), category, f1: true });
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const configuration = accessor.get(IConfigurationService);
@@ -479,7 +502,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: HydraCommands.cyclePermissionMode, title: localize2('hydra.cyclePermissionMode', "Next Permission Mode"), category, f1: true });
+		super({ id: HydraCommands.cyclePermissionMode, title: localize2('idra.cyclePermissionMode', "Next Permission Mode"), category, f1: true });
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const configuration = accessor.get(IConfigurationService);
@@ -493,7 +516,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.newAgent,
-			title: localize2('hydra.newAgent', "New Agent"),
+			title: localize2('idra.newAgent', "New Agent"),
 			category,
 			icon: Codicon.add,
 			f1: true,
@@ -510,7 +533,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.openPiSettings,
-			title: localize2('hydra.openPiSettings', "Open Settings"),
+			title: localize2('idra.openPiSettings', "Open Settings"),
 			category,
 			icon: Codicon.settingsGear,
 			f1: true,
@@ -529,7 +552,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.toggleAgentScope,
-			title: localize2('hydra.toggleAgentScope', "Limit Agent Tabs to Open Projects"),
+			title: localize2('idra.toggleAgentScope', "Limit Agent Tabs to Open Projects"),
 			category,
 			f1: true,
 			toggled: ContextKeyExpr.equals(`config.${HydraSettings.agentScope}`, 'openProjects'),
@@ -547,7 +570,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.showAgents,
-			title: localize2('hydra.showAgents', "Show Agents"),
+			title: localize2('idra.showAgents', "Show Agents"),
 			category,
 			icon: Codicon.history,
 			f1: true,
@@ -567,7 +590,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.toggleAgentLayout,
-			title: localize2('hydra.toggleAgentLayout', "Toggle Agent View and Code View"),
+			title: localize2('idra.toggleAgentLayout', "Toggle Agent View and Code View"),
 			category,
 			toggled: AuxiliaryBarMaximizedContext,
 			f1: true,
@@ -590,8 +613,8 @@ registerAction2(class extends Action2 {
 });
 
 for (const [id, title, step, key] of [
-	[HydraCommands.nextAgent, localize2('hydra.nextAgent', "Next Agent"), 1, KeyCode.BracketRight],
-	[HydraCommands.previousAgent, localize2('hydra.previousAgent', "Previous Agent"), -1, KeyCode.BracketLeft],
+	[HydraCommands.nextAgent, localize2('idra.nextAgent', "Next Agent"), 1, KeyCode.BracketRight],
+	[HydraCommands.previousAgent, localize2('idra.previousAgent', "Previous Agent"), -1, KeyCode.BracketLeft],
 ] as const) {
 	registerAction2(class extends Action2 {
 		constructor() {

@@ -124,7 +124,7 @@ export class AgentViewPane extends ViewPane {
 	private draftCwd: string | undefined;
 	/** "Own worktree" for a new agent, or the branch of the open agent's worktree. */
 	private worktreeChip!: HTMLButtonElement;
-	/** Whether the next new agent gets its own worktree; undefined asks on send (`hydra.agent.worktree: ask`). */
+	/** Whether the next new agent gets its own worktree; undefined asks on send (`idra.agent.worktree: ask`). */
 	private worktreeChoice: boolean | undefined;
 	/** Whether each project is a git repository with a commit, so it can have worktrees. */
 	private readonly repos = new Map<string, Promise<boolean>>();
@@ -568,7 +568,7 @@ export class AgentViewPane extends ViewPane {
 		}
 		const change = append(row, $('button.hydra-link', { type: 'button' })) as HTMLButtonElement;
 		change.textContent = localize('hydra.spendChangeLimits', "Change Limits");
-		this.transcriptStore.add(addDisposableListener(change, EventType.CLICK, () => this.commands.executeCommand('workbench.action.openSettings', 'hydra.agent.spendLimit')));
+		this.transcriptStore.add(addDisposableListener(change, EventType.CLICK, () => this.commands.executeCommand('workbench.action.openSettings', 'idra.agent.spendLimit')));
 		this.endProse();
 		this.steps = undefined;
 		this.scrollToEnd(true);
@@ -615,8 +615,8 @@ export class AgentViewPane extends ViewPane {
 			const always = append(actions, $('button.hydra-approval-always', {
 				type: 'button',
 				title: shell
-					? localize('hydra.approvalAlwaysTitle', "Run this, and from now on run `{0}` commands without asking. Change it in Hydra Settings.", prefix)
-					: localize('hydra.approvalAlwaysToolTitle', "Run this, and from now on let the agent use {0} without asking. Change it in Hydra Settings.", toolName),
+					? localize('hydra.approvalAlwaysTitle', "Run this, and from now on run `{0}` commands without asking. Change it in Idra Settings.", prefix)
+					: localize('hydra.approvalAlwaysToolTitle', "Run this, and from now on let the agent use {0} without asking. Change it in Idra Settings.", toolName),
 			})) as HTMLButtonElement;
 			always.textContent = localize('hydra.approvalAlways', "Always allow {0}", prefix);
 			this.transcriptStore.add(addDisposableListener(always, EventType.CLICK, async () => {
@@ -1278,7 +1278,7 @@ export class AgentViewPane extends ViewPane {
 				this.notificationService.notify({
 					severity: event.level === 'error' ? Severity.Error : event.level === 'warning' ? Severity.Warning : Severity.Info,
 					message: stripAnsi(event.message),
-					source: localize('hydra.packageSource', "Hydra agent package"),
+					source: localize('hydra.packageSource', "Idra agent package"),
 				});
 				break;
 			case 'uiStatus':

@@ -710,9 +710,9 @@ export class PiHost {
 		// Before extensions bind: a package could start a subagent from session_start.
 		try {
 			entry.gate = await this.childGate.register(sessionId);
-			if (!entry.gate) send({ type: "uiNotify", level: "warning", message: "This pi-subagents version is not supported: subagents' tool calls skip Hydra's permissions." });
+			if (!entry.gate) send({ type: "uiNotify", level: "warning", message: "This pi-subagents version is not supported: subagents' tool calls skip Idra's permissions." });
 		} catch (err) {
-			send({ type: "uiNotify", level: "warning", message: `Subagents' tool calls skip Hydra's permissions: ${(err as Error).message}` });
+			send({ type: "uiNotify", level: "warning", message: `Subagents' tool calls skip Idra's permissions: ${(err as Error).message}` });
 		}
 		// Gives packages a UI (their questions become cards in the agent view) and runs their session_start handlers.
 		await session.bindExtensions({
@@ -766,7 +766,7 @@ export class PiHost {
 	 */
 	private async childCall(request: ChildCallRequest, signal: AbortSignal): Promise<ChildCallReply> {
 		const entry = this.sessions.get(request.sessionId);
-		if (!entry) return { block: "The Hydra agent that started this subagent is closed, so nothing can approve its tool calls. Stop here." };
+		if (!entry) return { block: "The Idra agent that started this subagent is closed, so nothing can approve its tool calls. Stop here." };
 		const { sessionId, toolName } = request;
 		const cwd = entry.session.sessionManager.getCwd();
 		const send = (data: HydraAgentEvent) => this.send({ event: "session", sessionId, data });

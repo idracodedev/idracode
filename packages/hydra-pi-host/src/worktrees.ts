@@ -229,7 +229,7 @@ export class Worktrees {
 		await git(record.path, ["add", "--all"]);
 		const identity = (await git(record.path, ["config", "user.email"]).catch(() => "")).trim()
 			? []
-			: ["-c", "user.name=Hydra", "-c", "user.email=hydra@localhost"];
+			: ["-c", "user.name=Idra", "-c", "user.email=idra@localhost"];
 		await git(record.path, [...identity, "commit", "--no-verify", "-m", message?.trim() || `Work from ${record.branch}`]);
 	}
 
@@ -246,7 +246,7 @@ export class Worktrees {
 
 	private require(path: string): WorktreeRecord {
 		const record = this.records.find((r) => !r.removed && r.path === path);
-		if (!record) throw new GitError(`${path} is not a Hydra worktree.`);
+		if (!record) throw new GitError(`${path} is not an Idra worktree.`);
 		return record;
 	}
 

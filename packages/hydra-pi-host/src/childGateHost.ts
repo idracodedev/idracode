@@ -62,7 +62,7 @@ export class ChildGateServer {
 		const target = { socket: this.socketPath, token: this.token, sessionId };
 		writeFileSync(
 			file,
-			`// Written by Hydra: gates this session's subagents. Removed when the session closes.\n` +
+			`// Written by Idra: gates this session's subagents. Removed when the session closes.\n` +
 				`import { createChildGate } from ${JSON.stringify(gateModule())};\n` +
 				`export default createChildGate(${JSON.stringify(target)});\n`,
 			{ mode: 0o600 },
@@ -127,14 +127,14 @@ export class ChildGateServer {
 			} catch {
 				return reply({ block: "Malformed request." });
 			}
-			if (message?.token !== this.token) return reply({ block: "Not a Hydra subagent." });
+			if (message?.token !== this.token) return reply({ block: "Not an Idra subagent." });
 			if (message.type === "result") {
 				void this.handler.result(message).catch(() => undefined).finally(() => reply({}));
 				return;
 			}
 			this.handler
 				.call(message, abort.signal)
-				.then(reply, (err: Error) => reply({ block: `Hydra could not check this call: ${err.message}` }));
+				.then(reply, (err: Error) => reply({ block: `Idra could not check this call: ${err.message}` }));
 		});
 	}
 }

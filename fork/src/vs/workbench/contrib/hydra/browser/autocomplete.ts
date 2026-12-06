@@ -112,7 +112,7 @@ class HydraAutocomplete extends Disposable implements IWorkbenchContribution {
 			return;
 		}
 		const provider: InlineCompletionsProvider = {
-			displayName: 'Hydra',
+			displayName: 'Idra',
 			groupId: 'hydra',
 			debounceDelayMs: this.configurationService.getValue<number>(HydraSettings.autocompleteDelay) || 300,
 			provideInlineCompletions: (textModel, position, context, token) => this.provide(textModel, position, context, token),
@@ -231,7 +231,7 @@ class HydraAutocomplete extends Disposable implements IWorkbenchContribution {
 		this.notificationService.prompt(
 			Severity.Warning,
 			localize('hydra.autocomplete.failed', "Autocomplete with {0}/{1} failed: {2}", model.provider, model.id, message),
-			[{ label: localize('hydra.autocomplete.openSettings', "Open Hydra Settings"), run: () => this.commandService.executeCommand(HydraCommands.openPiSettings) }],
+			[{ label: localize('hydra.autocomplete.openSettings', "Open Idra Settings"), run: () => this.commandService.executeCommand(HydraCommands.openPiSettings) }],
 		);
 	}
 
@@ -376,8 +376,8 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.toggleAutocomplete,
-			title: localize2('hydra.toggleAutocomplete', "Toggle Autocomplete"),
-			category: localize2('hydra.category', "Hydra"),
+			title: localize2('idra.toggleAutocomplete', "Toggle Autocomplete"),
+			category: localize2('hydra.category', "Idra"),
 			f1: true,
 		});
 	}

@@ -9,7 +9,7 @@ import { registerIcon } from '../../../../platform/theme/common/iconRegistry.js'
 import { EditorInputCapabilities, IUntypedEditorInput } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
 
-const piSettingsIcon = registerIcon('hydra-pi-settings-icon', Codicon.settingsGear, localize('hydra.piSettingsIcon', "Icon of the Hydra Settings editor."));
+const piSettingsIcon = registerIcon('hydra-pi-settings-icon', Codicon.settingsGear, localize('hydra.piSettingsIcon', "Icon of the Idra Settings editor."));
 
 /** The Hydra Settings page: models, behavior, and pi's providers, keys and packages. One per window. */
 export class PiSettingsEditorInput extends EditorInput {
@@ -31,7 +31,7 @@ export class PiSettingsEditorInput extends EditorInput {
 	}
 
 	override getName(): string {
-		return localize('hydra.piSettings', "Hydra Settings");
+		return localize('hydra.piSettings', "Idra Settings");
 	}
 
 	override getIcon(): ThemeIcon {

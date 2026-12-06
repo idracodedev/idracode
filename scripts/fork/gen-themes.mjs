@@ -1,4 +1,4 @@
-// Generates the Hydra Light / Hydra Dark color themes from the design tokens
+// Generates the Idra Light / Idra Dark color themes from the design tokens
 // (docs/DESIGN.md, design canvas). They layer on top of VS Code's 2026 themes,
 // so anything not listed here keeps the upstream value.
 //
@@ -165,7 +165,7 @@ function colors(t) {
 
 mkdirSync(outDir, { recursive: true });
 for (const [mode, t] of Object.entries(tokens)) {
-	const name = mode === 'light' ? 'Hydra Light' : 'Hydra Dark';
+	const name = mode === 'light' ? 'Idra Light' : 'Idra Dark';
 	const theme = {
 		$schema: 'vscode://schemas/color-theme',
 		name,
