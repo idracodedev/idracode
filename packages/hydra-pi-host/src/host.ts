@@ -560,13 +560,16 @@ export class PiHost {
 
 	/**
 	 * The model for a new or reopened agent: the one asked for, else pi's default
-	 * (settings.json), else the first with credentials. A model that no longer
+	 * (settings.json), else another from the same provider, else the first with
+	 * credentials. A model that no longer
 	 * exists (providers retire them) falls back with a notice instead of failing.
 	 */
 	private async pickModel(ref: ModelRef | undefined): Promise<{ model: Model<any>; notice?: string }> {
 		const runtime = await this.runtime;
 		const available = await this.available(runtime);
-		const usable = (m: Model<any> | undefined) => m && (available.includes(m) || this.options.resolveModel?.({ provider: m.provider, id: m.id }) === m);
+		// Compare by name: registered providers' models are copies in the available list.
+		const usable = (m: Model<any> | undefined) =>
+			m && (available.some((a) => a.provider === m.provider && a.id === m.id) || this.options.resolveModel?.({ provider: m.provider, id: m.id }) === m);
 		const wanted = ref ? this.findModel(runtime, ref) : undefined;
 		if (wanted && usable(wanted)) return { model: wanted };
 
@@ -574,7 +577,8 @@ export class PiHost {
 		const defaultProvider = settings.getDefaultProvider();
 		const defaultId = settings.getDefaultModel();
 		const piDefault = defaultProvider && defaultId ? this.findModel(runtime, { provider: defaultProvider, id: defaultId }) : undefined;
-		const model = (usable(piDefault) ? piDefault : undefined) ?? available[0] ?? wanted;
+		const sameProvider = ref ? available.find((m) => m.provider === ref.provider) : undefined;
+		const model = (usable(piDefault) ? piDefault : undefined) ?? sameProvider ?? available[0] ?? wanted;
 		if (!model) {
 			throw new Error("No provider is set up yet. Sign in with a subscription or add an API key to start an agent.");
 		}
@@ -680,6 +684,12 @@ export class PiHost {
 
 		sessionId = session.sessionId;
 		const unsubscribe = session.subscribe((event) => {
+			// pi retries any 429, but some are account limits a retry can't fix.
+			if (event.type === "auto_retry_start" && NOT_TRANSIENT.test(event.errorMessage)) {
+				// The retry's abort controller is made after this event; cancel it once it exists.
+				queueMicrotask(() => session.abortRetry());
+				return;
+			}
 			const data = translate(event);
 			if (data) this.send({ event: "session", sessionId, data });
 			// After each model reply (before its tool calls run), and after each turn for subagents' results.
@@ -1238,6 +1248,9 @@ export class PiHost {
 		return runtime.getModel(ref.provider, ref.id) ?? this.options.resolveModel?.(ref);
 	}
 }
+
+/** 429s about the account, not the load: buying credits or a plan, not waiting, fixes them. */
+const NOT_TRANSIENT = /credits_required|usage credits are required|billing_hard_limit|insufficient_balance|payment.?required/i;
 
 function isLocalRelative(source: string): boolean {
 	return !/^(npm:|git:|git@|https?:|ssh:|~)/.test(source) && !isAbsolute(source);

@@ -1042,6 +1042,50 @@ describe("PiHost", () => {
 		expect(s.notice).toMatch(/opencode-go\/retired-model isn't available.*Using/);
 	});
 
+	it("keeps an OpenCode model that has a key, and falls back within the provider", async () => {
+		await call({ method: "setApiKey", params: { provider: "opencode-go", apiKey: "test" } });
+		const kept = await call<{ model: unknown; notice?: string }>({
+			method: "createSession",
+			params: { cwd, model: { provider: "opencode-go", id: "glm-5.3-flash" }, persist: false },
+		});
+		expect(kept).toMatchObject({ model: { provider: "opencode-go", id: "glm-5.3-flash" } });
+		expect(kept.notice).toBeUndefined();
+		const moved = await call<{ model: { provider: string }; notice?: string }>({
+			method: "createSession",
+			params: { cwd, model: { provider: "opencode-go", id: "retired-model" }, persist: false },
+		});
+		expect(moved.model.provider).toBe("opencode-go");
+	});
+
+	it("doesn't retry an error that needs credits", async () => {
+		await host.dispose();
+		const runtime = await testRuntime();
+		runtime.registerNativeProvider(faux.provider);
+		host = new PiHost((m) => messages.push(m), {
+			agentDir: join(cwd, ".agent"),
+			modelRuntime: runtime,
+			settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: true, maxRetries: 3, baseDelayMs: 50 } }),
+			resourceLoader: emptyLoader,
+			tools: ["read"],
+			faux: false,
+		});
+		await call({ method: "setApiKey", params: { provider: faux.models[0].provider, apiKey: "test" } });
+		const error = '429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for this model.","details":{"error_code":"credits_required"}}}';
+		faux.setResponses([
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: error }),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "429 rate limit" }),
+			fauxAssistantMessage("retried"),
+		]);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "hi" } });
+		await waitForEnd(s.sessionId);
+		// pi schedules a retry just after the run ends.
+		await new Promise((r) => setTimeout(r, 300));
+		const events = eventsFor(s.sessionId);
+		expect(events.some((e) => e.type === "retry")).toBe(false);
+		expect(events.some((e) => e.type === "textDelta" && e.delta.includes("retried"))).toBe(false);
+	});
+
 	it("switches the model of a running session", async () => {
 		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
 		await call({ method: "setApiKey", params: { provider: "anthropic", apiKey: "sk-test" } });
