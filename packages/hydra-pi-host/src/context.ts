@@ -38,7 +38,7 @@ function formatReference(ref: CodeReference): string {
 
 function formatEditor(editor: EditorContext): string {
 	const lines = [
-		"What the user has open in the editor right now (use it when they say \"this\", \"here\" or \"the file\"; it may be unrelated otherwise):",
+		"What the user has open in the editor right now. Unless their message points somewhere else, take it to be about the active file: read that file first, before searching the project.",
 		`- Active file: ${editor.file}${editor.language ? ` (${editor.language})` : ""}, cursor on line ${editor.cursorLine}`,
 	];
 	if (editor.visible) lines.push(`- Visible on screen: lines ${editor.visible.startLine}-${editor.visible.endLine}`);
