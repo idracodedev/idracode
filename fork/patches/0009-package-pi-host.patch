@@ -1,0 +1,28 @@
+diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
+index 331fc071..7d3c6a24 100644
+--- a/build/gulpfile.vscode.ts
++++ b/build/gulpfile.vscode.ts
+@@ -301,6 +301,13 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				'node_modules/zod/**'
+ 			], 'node_modules.asar'));
+ 
++		// Hydra: the pi host and the pi SDK, as real files outside the ASAR (pi reads its own
++		// package files and spawns pi processes). It is a link to another pnpm workspace, which
++		// `getProductionDependencies` doesn't follow, so it is staged on its own.
++		cp.execFileSync(process.execPath, [path.join(root, '../scripts/fork/stage-pi-host.mjs'), path.join(root, '.build/hydra-pi-host')], { stdio: 'inherit' });
++		const piHost = gulp.src('.build/hydra-pi-host/**', { base: '.build', dot: true })
++			.pipe(rename(p => { p.dirname = path.join('node_modules', p.dirname ?? ''); }));
++
+ 		const mergeStreams = [
+ 			packageJsonStream,
+ 			productJsonStream,
+@@ -308,7 +315,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 			api,
+ 			telemetry,
+ 			sources,
+-			deps
++			deps,
++			piHost
+ 		];
+ 		let all = merge(...mergeStreams);
+ 

@@ -198,7 +198,7 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({
 			id: HydraCommands.reloadHarness,
-			title: localize2('hydra.reloadHarness', "Reload Agent Harness"),
+			title: localize2('hydra.reloadAgentHarness', "Reload Agent Harness"),
 			tooltip: localize('hydra.reloadHarnessTooltip', "Reload settings, extensions, skills, prompts and context files. The conversation stays."),
 			category,
 			icon: Codicon.refresh,
@@ -295,7 +295,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			enum: ['off', 'ask', 'always'],
 			enumDescriptions: [
 				localize('hydra.worktreeOff', "New agents work in the project's checkout. Turn on \"Own worktree\" in the composer for one that should not."),
-				localize('hydra.worktreeAsk', "Ask when sending the first message to a new agent in a git repository."),
+				localize('hydra.worktreeAskDesc', "Ask when sending the first message to a new agent in a git repository."),
 				localize('hydra.worktreeAlways', "New agents in a git repository get a worktree of their own, unless turned off in the composer."),
 			],
 			default: 'off',
@@ -467,7 +467,7 @@ registerAction2(class extends Action2 {
 		});
 		const placeHolder = open
 			? localize('hydra.pickModelOpen', "Model for this agent and new ones")
-			: localize('hydra.pickModel', "Model for new agents");
+			: localize('hydra.newAgentModel', "Model for new agents");
 		const picked = await quickInput.pick(items, { placeHolder, matchOnDescription: true });
 		if (picked) {
 			await configuration.updateValue(HydraSettings.model, `${picked.model.provider}/${picked.model.id}`, ConfigurationTarget.USER);

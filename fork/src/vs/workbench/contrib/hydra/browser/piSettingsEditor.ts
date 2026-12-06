@@ -595,7 +595,7 @@ export class PiSettingsEditor extends EditorPane {
 
 			append(row, $('.hps-count', undefined, provider.models === 1
 				? localize('hydra.ps.oneModel', "1 model")
-				: localize('hydra.ps.models', "{0} models", provider.models)));
+				: localize('hydra.ps.modelCount', "{0} models", provider.models)));
 
 			const actions = append(row, $('.hps-actions'));
 			const subscribed = provider.auth === 'pi' && provider.detail === 'subscription';
