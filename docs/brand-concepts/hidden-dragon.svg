@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Hydra Code — Hidden Dragon</title>
+  <desc id="desc">A calligraphic capital H with a dragon profile cut into its sweeping crossbar.</desc>
+  <defs>
+    <mask id="dragon-counter" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="320">
+      <rect width="320" height="320" fill="white"/>
+      <path fill="black" d="M 204 143 C 210 138 216 135 222 133 C 219 128 218 123 220 117 C 222 123 225 127 229 129 C 232 130 235 131 238 134 L 246 137 C 249 138 250 140 249 142 C 247 144 244 145 241 145 L 235 145 C 234 149 231 152 227 154 C 223 156 218 157 213 157 C 219 154 222 151 222 148 C 216 148 210 147 204 143 Z"/>
+    </mask>
+  </defs>
+  <g fill="#191919" mask="url(#dragon-counter)">
+    <path d="M 75 55 C 88 47 103 43 118 43 C 111 53 106 66 104 82 L 95 226 C 94 244 98 258 107 271 C 91 275 76 274 64 266 C 69 254 72 240 73 222 L 81 91 C 82 75 80 63 75 55 Z"/>
+    <path d="M 214 48 C 229 43 245 44 257 51 C 250 62 246 76 245 92 L 237 225 C 236 242 240 256 249 267 C 234 274 219 275 204 269 C 211 256 214 241 215 224 L 223 91 C 224 73 221 59 214 48 Z"/>
+    <path d="M 45 204 C 60 193 75 182 91 172 C 121 152 151 139 180 131 C 204 124 225 115 240 101 C 251 91 258 80 261 68 C 272 80 275 95 270 109 C 267 117 261 125 253 132 C 266 137 272 146 269 157 C 265 172 249 184 231 188 C 212 192 199 186 195 175 C 192 168 194 161 198 155 C 175 163 151 173 129 186 C 100 203 76 222 55 245 C 51 231 48 218 45 204 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Hidden dragon — Hydra Code</title>
+  <desc id="desc">A broad-nib H with a horned profile carved into its turning cross stroke.</desc>
+  <defs>
+    <mask id="profile" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="320">
+      <rect width="320" height="320" fill="white"/>
+      <path d="M193 158 C201 149 210 145 217 141 Q211 138 206 130 Q219 136 227 135 Q223 130 222 122 Q230 133 238 135 Q241 136 243 141 L254 145 Q257 146 253 150 L245 152 L243 156 L242 152 L236 153 Q228 157 226 165 Q220 174 210 176 Q216 167 215 160 Q206 157 193 158 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#profile)"><g fill="#191919">
+    <path d="M76 58 Q98 44 120 44 C110 57 105 70 104 89 L95 223 C94 242 98 257 107 268 Q84 277 62 268 C69 254 73 237 74 217 L81 87 Q82 71 76 58Z"/>
+    <path d="M213 51 Q235 41 254 48 C248 62 244 79 243 97 L236 218 C235 240 239 254 250 266 Q226 276 204 268 C212 249 214 231 215 212 L221 88 Q223 63 213 51Z"/>
+    <path d="M44 210 C89 167 143 140 186 127 C223 116 249 95 261 70 C274 93 264 113 251 126 C268 130 276 142 267 159 C257 178 234 189 208 188 C196 187 189 179 188 171 C184 169 179 171 174 173 C122 192 82 216 55 245 Z"/>
+  </g></g>
+</svg>

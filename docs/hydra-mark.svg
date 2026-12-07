@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 320 320" role="img" aria-labelledby="title description">
+  <title id="title">Hydra Code — calligraphic H</title>
+  <desc id="description">A copper letter H on graphite. Its rising cross stroke and long, tapered necks end in three horned dragon profiles, one looking left and two looking right.</desc>
+  <rect x="4" y="4" width="312" height="312" rx="60" fill="#19191C"/>
+  <defs>
+    <!-- Swept horn, low brow, hooked muzzle and a sliver of open jaw. -->
+    <path id="dragon" fill-rule="evenodd" d="
+      M0 68 C1 52 -2 43 -11 41 Q-5 36 2 37
+      Q-4 28 -17 29 Q-9 20 3 24
+      C-8 17 -16 7 -16 -4 C-8 8 3 14 14 15
+      C8 9 6 3 6 -4 Q14 8 27 13
+      Q34 14 37 21 Q43 24 52 23 L60 19
+      Q61 28 54 32 Q47 34 39 31 L33 36
+      Q32 31 28 32 C23 32 22 36 26 38
+      Q35 43 50 38 C44 46 31 49 23 45
+      C17 42 17 51 18 58 L20 68 Z
+      M25 20 Q30 20 35 24 Q28 26 25 20 Z"/>
+    <!-- The cross stroke enters on a hairline and widens as it climbs. -->
+    <path id="swash" fill-rule="evenodd" d="M37 226
+      C42 197 63 168 95 148 C124 129 157 119 189 112
+      C209 108 225 101 229 85 Q235 93 231 101
+      Q241 96 244 82 Q250 91 245 101
+      Q255 98 261 88 Q263 98 258 104
+      Q269 104 274 111 Q279 113 285 109
+      Q287 117 281 121 Q276 124 268 121
+      L263 126 Q262 121 258 122 Q251 124 257 129 Q264 133 278 128
+      C271 138 257 139 248 133 C237 125 218 127 195 133
+      C157 143 122 156 92 174 C64 191 47 207 37 226Z
+      M258 111 Q264 110 269 114 Q262 117 258 111Z"/>
+    <mask id="weave" maskUnits="userSpaceOnUse" x="30" y="35" width="270" height="250">
+      <rect x="30" y="35" width="270" height="250" fill="white"/>
+      <use href="#swash" fill="black" stroke="black" stroke-width="5"/>
+    </mask>
+  </defs>
+  <g fill="#EE9267">
+    <!-- Left downstroke releases into a curling hairline at the baseline. -->
+    <path mask="url(#weave)" d="M93 108 H113 C110 145 108 194 106 223
+      C104 249 89 270 65 274 C50 277 39 270 39 260
+      C39 252 45 248 52 248 C42 256 47 266 57 266
+      C75 266 83 246 84 219 Z"/>
+    <use href="#dragon" transform="translate(113 40) scale(-1 1)"/>
+    <!-- A narrower second stem rises through the fork and turns out at its foot. -->
+    <path d="M201 92.44 H217.6 C215 127 216 185 214 223
+      C213 244 220 253 231 250 Q238 248 242 239
+      C241 254 229 263 215 261 C198 259 191 248 191 228
+      C192 187 198 127 201 92.44Z"/>
+    <use href="#dragon" transform="translate(201 36) scale(.83)"/>
+    <use href="#swash"/>
+  </g>
+</svg>

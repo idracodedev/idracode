@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" role="img" aria-labelledby="title">
+  <title id="title">Hydra</title>
+  <g transform="translate(66 -6)" fill="none" stroke="#191919" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The entry stroke and y descender share a long, quiet leftward sweep. -->
+    <path d="M 39 86 C 48 70, 63 64, 83 68 C 91 70, 95 75, 92 84 L 70 158 M 115 68 L 91 158 M 80 122 L 99 122"/>
+    <path transform="translate(-5 0)" d="M 127 103 L 135 151 C 136 157, 139 159, 143 155 L 170 103 M 170 103 L 143 160 C 134 179, 122 188, 106 188 C 99 188, 93 186, 88 182"/>
+    <path d="M 216 106 C 210 102, 202 102, 195 106 C 181 113, 174 129, 175 143 C 175 153, 180 158, 187 158 C 198 158, 208 146, 213 134 M 231 69 L 206 151 C 205 155, 207 158, 211 158"/>
+    <path transform="translate(6 0)" d="M 237 103 L 221 157 M 231 123 C 239 109, 248 102, 258 103"/>
+    <path transform="translate(8 0)" d="M 307 105 L 294 150 C 293 155, 294 158, 298 158 C 301 158, 305 156, 309 153 M 307 105 C 301 102, 292 102, 285 106 C 271 113, 264 129, 265 143 C 265 153, 270 158, 277 158 C 288 158, 297 146, 299 134"/>
+  </g>
+</svg>

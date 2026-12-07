@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Split stroke — Hydra Code</title>
+  <desc id="desc">An italic H whose rising cross stroke opens into two unequal nibs.</desc>
+  <g fill="#191919">
+    <path d="M139 43 C151 37 163 39 170 46 C154 52 146 63 139 80 C127 109 118 143 108 176 C99 207 89 237 75 254 C69 261 58 266 45 265 C52 260 57 253 60 244 C68 222 72 197 79 172 C88 137 99 97 113 68 C120 55 129 47 139 43 Z"/>
+    <path d="M252 40 C264 37 276 40 282 47 C267 51 257 59 250 72 C237 96 229 125 219 156 C208 191 198 224 181 250 C171 265 159 275 145 280 C151 268 155 257 158 246 C168 214 177 180 188 146 C200 108 212 76 229 56 C236 48 244 43 252 40 Z"/>
+    <path d="M86 181 C128 166 171 136 210 128 C237 122 260 126 277 139 C254 134 231 138 210 148 C234 144 262 148 280 169 C244 157 215 167 180 179 C143 192 112 209 82 216 Z"/>
+  </g>
+</svg>

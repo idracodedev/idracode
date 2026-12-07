@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="128" viewBox="0 0 200 128" role="img" aria-labelledby="title">
+  <title id="title">Idra wordmark — Wyrm</title>
+  <g fill="#201F1D">
+    <path d="M17 46a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm-9 13 14-3v40c0 3 2 4 6 5v2H6v-2c4-1 6-2 6-5V65c0-3-1-4-4-4z"/>
+    <path transform="translate(26 13) scale(.765)" fill-rule="evenodd" d="M80 60 V34 L72 24 L78 24 L74 10 L87 19 L96 17 L104 22 L114 23 L110 30 L99 33 L94 39 V101 Q94 110 99 115 L80 115 L80 108 C73 115 63 119 52 119 C29 119 12 103 12 82 C12 61 29 45 51 45 C63 45 73 50 80 60 Z M52 60 C38 60 28 69 28 82 C28 95 38 104 52 104 C66 104 76 95 76 82 C76 69 66 60 52 60 Z M97 23 L103 25 L97 27 Z"/>
+    <path transform="translate(-72 0)" d="m185 59 14-3 1 11c4-7 8-11 13-11 3 0 5 1 6 3l-3 9h-2c-2-2-4-3-6-3-3 0-6 2-8 7v24c0 3 2 4 7 5v2h-23v-2c4-1 6-2 6-5V65c0-3-1-4-5-4z"/>
+    <path transform="translate(-72 0)" fill-rule="evenodd" d="M258 94c0 3 1 5 3 5 1 0 2 0 4-1v2c-3 3-6 4-9 4-5 0-8-3-8-8-4 5-9 8-15 8-7 0-12-5-12-11 0-9 8-14 26-18v-5c0-7-3-10-8-10-4 0-6 2-7 8l-1 3h-8c0-9 8-15 19-15 11 0 16 5 16 15zm-11-15c-10 3-15 6-15 12 0 5 3 8 7 8 3 0 6-2 8-5z"/>
+  </g>
+</svg>

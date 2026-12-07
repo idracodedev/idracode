@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Dragon fork — Hydra Code</title>
+  <desc id="desc">An italic H whose two arcing terminals outline a left-facing dragon in the open space between them.</desc>
+  <defs>
+    <mask id="open-profile" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="320">
+      <rect width="320" height="320" fill="white"/>
+      <path d="M297 110 C272 118 251 136 228 143 Q236 135 240 126 Q225 133 216 143 L209 144 L204 150 L190 154 L180 158 Q181 164 188 165 L195 164 L197 168 L200 164 L208 163 Q206 169 195 174 Q210 177 224 167 C231 162 239 163 247 163 C262 164 276 170 297 181 Z" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#open-profile)"><g fill="#191919">
+    <path d="M139 43 C151 37 163 39 170 46 C154 52 146 63 139 80 C127 109 118 143 108 176 C99 207 89 237 75 254 C69 261 58 266 45 265 C52 260 57 253 60 244 C68 222 72 197 79 172 C88 137 99 97 113 68 C120 55 129 47 139 43 Z"/>
+    <path d="M252 40 C264 37 276 40 282 47 C267 51 257 59 250 72 C237 96 229 125 219 156 C208 191 198 224 181 250 C171 265 159 275 145 280 C151 268 155 257 158 246 C168 214 177 180 188 146 C200 108 212 76 229 56 C236 48 244 43 252 40 Z"/>
+    <path d="M82 187 C115 175 146 148 180 131 C209 116 247 106 278 119 C261 126 251 140 248 150 C261 154 277 162 288 179 C252 166 225 182 194 185 C154 189 120 208 79 220 Z"/>
+  </g></g>
+</svg>

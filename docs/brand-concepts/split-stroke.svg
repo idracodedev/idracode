@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Hydra Code — split-stroke H</title>
+  <g fill="#191919">
+    <!-- The left pen stroke bends out at its foot. -->
+    <path d="M139 43 C151 37 163 39 170 46 C154 52 146 63 139 80 C127 109 118 143 108 176 C99 207 89 237 75 254 C69 261 58 266 45 265 C52 260 57 253 60 244 C68 222 72 197 79 172 C88 137 99 97 113 68 C120 55 129 47 139 43 Z"/>
+    <!-- The right stem sweeps from a sharp nib into a broad descending stroke. -->
+    <path d="M252 40 C264 37 276 40 282 47 C267 51 257 59 250 72 C237 96 229 125 219 156 C208 191 198 224 181 250 C171 265 159 275 145 280 C151 268 155 257 158 246 C168 214 177 180 188 146 C200 108 212 76 229 56 C236 48 244 43 252 40 Z"/>
+    <!-- A low, rising cross stroke forks into two independently tapered pen curves. -->
+    <path d="M79 190 C103 179 128 168 153 158 C177 149 198 144 218 143 C236 142 252 147 264 155 C252 153 239 154 226 158 C208 164 192 172 174 181 C149 193 122 205 94 214 Z"/>
+    <path d="M155 158 C181 153 207 153 229 158 C250 163 268 174 278 189 C264 183 250 181 235 182 C215 183 198 189 181 198 C166 206 151 216 138 227 C146 211 157 196 170 185 C182 175 194 168 207 163 C189 161 172 162 155 166 Z"/>
+  </g>
+</svg>
