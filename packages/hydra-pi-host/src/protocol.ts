@@ -120,6 +120,38 @@ export interface SavedSession {
 	worktree?: WorktreeInfo;
 }
 
+/** Where a subagent run or step stands. */
+export type SubagentState = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
+
+/** One agent of a background subagent run (see `subagentRuns`). */
+export interface SubagentStep {
+	index: number;
+	agent: string;
+	/** pi-subagents' name for the child session: the agent and the start of its task. */
+	name?: string;
+	state: SubagentState;
+	/** `provider/id`. */
+	model?: string;
+	thinking?: string;
+	startedAt?: number;
+	updatedAt?: number;
+	toolCount?: number;
+	error?: string;
+	/** Whether `subagentTranscript` can show it. */
+	hasTranscript: boolean;
+}
+
+/** A background run of pi-subagents that a session started: one agent, or a chain or parallel group. */
+export interface SubagentRun {
+	id: string;
+	/** "single", "chain", "parallel", ... */
+	mode: string;
+	state: SubagentState;
+	startedAt: number;
+	updatedAt: number;
+	steps: SubagentStep[];
+}
+
 /** A past turn, enough to redraw a resumed session's transcript. */
 /** A session opened or re-attached, with what the workbench needs to draw it. */
 export interface OpenedSession extends SessionInfo {
@@ -329,6 +361,10 @@ export type HostRequest =
 	| { id: number; method: "disposeSession"; params: { sessionId: string } }
 	/** Switch a running session to another model; later turns use it. */
 	| { id: number; method: "setModel"; params: { sessionId: string; model: ModelRef } }
+	/** The background subagent runs a session started, oldest first. */
+	| { id: number; method: "subagentRuns"; params: { sessionId: string } }
+	/** What one subagent of a run has said and done so far. */
+	| { id: number; method: "subagentTranscript"; params: { sessionId: string; runId: string; step: number } }
 	/** Sessions pi saved for `cwd`, newest first. */
 	| { id: number; method: "listSessions"; params: { cwd: string } }
 	/** Every agent open in this host, in any project and for any window. */
@@ -482,6 +518,8 @@ export interface HostResults {
 	answerUi: Record<string, never>;
 	disposeSession: Record<string, never>;
 	setModel: SessionInfo;
+	subagentRuns: { runs: SubagentRun[] };
+	subagentTranscript: { history: HistoryItem[] };
 	listSessions: { sessions: SavedSession[] };
 	listAgents: { agents: LiveSession[] };
 	listProjects: { projects: SavedProject[] };

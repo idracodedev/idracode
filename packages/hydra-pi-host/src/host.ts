@@ -30,6 +30,7 @@ import {
 import { ShadowRepo } from "./shadow.js";
 import { readableError } from "./errors.js";
 import { billedCost, type OpenSpend, SavedSpend, subagentCost } from "./spend.js";
+import { SubagentRuns, sessionMessages } from "./subagents.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
 import {
@@ -125,6 +126,7 @@ export class PiHost {
 	private readonly agentDir: string;
 	private readonly runtime: Promise<ModelRuntime>;
 	private readonly sessions = new Map<string, { session: AgentSession; unsubscribe: () => void; gate?: { dispose(): void } }>();
+	private readonly subagentRuns = new SubagentRuns();
 	/** Gates the tool calls of every session's subagents (see childGate.ts). */
 	private readonly childGate: ChildGateServer;
 	/** Subagent calls whose changes are being tracked: the workspace before, or undefined for an edit-tool call. */
@@ -278,6 +280,16 @@ export class PiHost {
 			case "setModel":
 				return this.setModel(request.params);
 
+			case "subagentRuns": {
+				const file = this.get(request.params.sessionId).sessionFile;
+				return { runs: file ? await this.subagentRuns.list(file) : [] };
+			}
+			case "subagentTranscript": {
+				const { sessionId, runId, step } = request.params;
+				const file = this.get(sessionId).sessionFile;
+				const child = file && (await this.subagentRuns.childSession(file, runId, step));
+				return { history: child ? toHistory(await sessionMessages(child)) : [] };
+			}
 			case "listSessions":
 				return { sessions: await this.listSessions(request.params.cwd) };
 			case "listAgents":

@@ -3,7 +3,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/agentView.css';
-import { $, addDisposableListener, append, clearNode, EventType } from '../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, EventType, getWindow } from '../../../../base/browser/dom.js';
 import { StandardKeyboardEvent } from '../../../../base/browser/keyboardEvent.js';
 import { fromNow } from '../../../../base/common/date.js';
 import { KeyCode } from '../../../../base/common/keyCodes.js';
@@ -46,8 +46,9 @@ import { Codicon } from '../../../../base/common/codicons.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { PackageStatusStrip, QuestionCard, stripAnsi, UiAnswer, UiRequest } from './packageUi.js';
 import { AgentTabs, shortTitle } from './agentTabs.js';
+import { describeArgs, pathArg, sameSubagent, SubagentRef, SubagentSidebar, SubagentTranscript } from './agentSubagents.js';
 import { IActivityService, NumberBadge } from '../../../services/activity/common/activity.js';
-import { IDisposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { INotificationHandle } from '../../../../platform/notification/common/notification.js';
 import { LiveSession, OpenedSession } from '../../../../platform/hydra/common/piHost.js';
 import { IHydraAgents } from './hydraAgents.js';
@@ -60,6 +61,14 @@ import { formatCost, formatLimit, formatTokens, percent } from './usageFormat.js
 
 /** The agent a window shows, so a reload shows it again. */
 const CURRENT_AGENT_KEY = 'hydra.agent.current';
+
+/** pi-subagents' tool; its calls start and finish runs. */
+const SUBAGENT_TOOL = 'subagent';
+/** pi-subagents' widgets for RPC hosts: run status, and replies to inspect requests. Not for people. */
+const SUBAGENT_WIDGETS = new Set(['subagent-async', 'subagent-inspect']);
+const SUBAGENT_POLL_MS = 2000;
+/** Below this width the subagent list goes above the transcript instead of beside it. */
+const NARROW_SPLIT = 560;
 
 export class AgentViewPane extends ViewPane {
 
@@ -124,6 +133,17 @@ export class AgentViewPane extends ViewPane {
 	private changesCollapsed = false;
 	private renderChangesScheduler!: RunOnceScheduler;
 	private tabs!: AgentTabs;
+	/** The open agent and the background subagents it started, beside the transcript. */
+	private subagents!: SubagentSidebar;
+	private subagentView!: SubagentTranscript;
+	/** The subagent shown in place of the transcript; undefined shows the conversation. */
+	private shownSubagent: SubagentRef | undefined;
+	private subagentScheduler!: RunOnceScheduler;
+	/** Rereads the runs while one works: their files change without an event for every step. */
+	private readonly subagentPoll = this._register(new MutableDisposable());
+	private split!: HTMLElement;
+	/** While a subagent is shown: the main conversation has a question for the user. */
+	private waitingNotice!: HTMLButtonElement;
 	private projectChip!: HTMLButtonElement;
 	/** The project the next new agent runs in, when the user picked one. */
 	private draftCwd: string | undefined;
@@ -182,10 +202,16 @@ export class AgentViewPane extends ViewPane {
 		this._register(this.tabs.onDidShowHidden(() => void this.commands.executeCommand(HydraCommands.showProjects)));
 		this._register(this.tabs.onDidSelect(id => id ? void this.switchTo(id) : this.input.focus()));
 		this._register(this.tabs.onDidClose(id => void this.closeAgent(id)));
-		this._register(this.tabs.onDidChange(() => this.updateBadge()));
+		this._register(this.tabs.onDidChange(() => {
+			this.updateBadge();
+			this.updateMainRow();
+		}));
 		// The agent's settings and what it uses, above the chat; the composer keeps what goes with a message.
 		const bar = append(root, $('.hydra-agent-bar', { role: 'toolbar', 'aria-label': localize('hydra.agentBar', "Agent settings") }));
-		this.transcript = append(root, $('.hydra-transcript', { role: 'log', 'aria-live': 'polite' }));
+		this.split = append(root, $('.hydra-agent-split'));
+		this.subagents = this._register(new SubagentSidebar(append(this.split, $('.hydra-subagents'))));
+		this._register(this.subagents.onDidSelect(ref => void this.showSubagent(ref)));
+		this.transcript = append(this.split, $('.hydra-transcript', { role: 'log', 'aria-live': 'polite' }));
 		this.fileLinks = new FileLinkResolver(this.fileService);
 		this._register(addDisposableListener(this.transcript, EventType.CLICK, e => this.onFileLink(e)));
 		this._register(addDisposableListener(this.transcript, EventType.KEY_DOWN, e => {
@@ -193,9 +219,36 @@ export class AgentViewPane extends ViewPane {
 				this.onFileLink(e);
 			}
 		}));
+		this.subagentView = this._register(this.instantiationService.createInstance(SubagentTranscript, append(this.split, $('.hydra-transcript.hydra-subagent-transcript', { role: 'log' })), {
+			onLink: (href: string) => void this.openLink(href),
+			transformLink: (href: string) => {
+				const cwd = this.linkCwd();
+				return cwd ? fileLinkTarget(href, cwd) : href;
+			},
+			afterRender: (element: HTMLElement) => {
+				const cwd = this.linkCwd();
+				if (cwd) {
+					this.fileLinks.linkify(element, cwd);
+				}
+			},
+			linkifyPath: (target: HTMLElement, path: string) => {
+				const cwd = this.linkCwd();
+				if (cwd) {
+					this.fileLinks.linkifyPath(target, path, cwd);
+				}
+			},
+		}));
+		this.subagentView.element.hidden = true;
+		this._register(addDisposableListener(this.subagentView.element, EventType.CLICK, e => this.onFileLink(e)));
+		this.subagentScheduler = this._register(new RunOnceScheduler(() => void this.refreshSubagents(), 300));
 		this.renderEmptyState();
 		this.working = append(root, $('.hydra-working', { role: 'status', 'aria-live': 'off' }));
 		this.working.hidden = true;
+		// Approvals and questions, a subagent's too, wait in the conversation; point there while a subagent is shown.
+		this.waitingNotice = append(root, $('button.hydra-subagent-waiting', { type: 'button' })) as HTMLButtonElement;
+		this.waitingNotice.textContent = localize('hydra.subagentWaiting', "Waiting for your answer in the main conversation. Show it");
+		this.waitingNotice.hidden = true;
+		this._register(addDisposableListener(this.waitingNotice, EventType.CLICK, () => void this.showSubagent(undefined)));
 
 		this.changesPanel = append(root, $('.hydra-changes', { role: 'region', 'aria-label': localize('hydra.changesLabel', "Agent changes") }));
 		this.renderChangesScheduler = this._register(new RunOnceScheduler(() => this.renderChanges(), 100));
@@ -289,6 +342,10 @@ export class AgentViewPane extends ViewPane {
 			this.syncSpendLimits();
 			this.tabs.clear();
 			this.closeAskNotices();
+			this.subagents.setRuns([]);
+			this.subagentPoll.clear();
+			this.showSubagentView(undefined);
+			this.updateSplit();
 			if (this.session) {
 				this.session = undefined;
 				this.setBusy(false);
@@ -747,6 +804,99 @@ export class AgentViewPane extends ViewPane {
 
 	protected override layoutBody(height: number, width: number): void {
 		super.layoutBody(height, width);
+		// Too narrow for a column beside the transcript: the list goes above it.
+		this.split?.classList.toggle('narrow', width < NARROW_SPLIT);
+	}
+
+	/** Reads the open agent's background subagents again, and the shown one's transcript. */
+	private async refreshSubagents(): Promise<void> {
+		const session = this.session;
+		if (!session) {
+			return;
+		}
+		let runs;
+		try {
+			({ runs } = await this.piHost.call('subagentRuns', { sessionId: session.sessionId }));
+		} catch {
+			return; // the session closed meanwhile
+		}
+		if (this.session !== session) {
+			return;
+		}
+		this.subagents.setRuns(runs);
+		this.updateMainRow();
+		this.updateSplit();
+		if (this.subagents.anyRunning) {
+			if (!this.subagentPoll.value) {
+				const timer = getWindow(this.split).setInterval(() => this.subagentScheduler.schedule(), SUBAGENT_POLL_MS);
+				this.subagentPoll.value = toDisposable(() => getWindow(this.split).clearInterval(timer));
+			}
+		} else {
+			this.subagentPoll.clear();
+		}
+		if (this.shownSubagent) {
+			await this.renderSubagent(this.shownSubagent);
+		}
+	}
+
+	/** Shows a subagent's transcript in place of the conversation, or the conversation again. */
+	private async showSubagent(ref: SubagentRef | undefined): Promise<void> {
+		this.showSubagentView(ref);
+		if (ref) {
+			await this.renderSubagent(ref);
+		} else {
+			this.input.focus();
+		}
+	}
+
+	private showSubagentView(ref: SubagentRef | undefined): void {
+		if (sameSubagent(ref, this.shownSubagent) && ref !== undefined) {
+			return;
+		}
+		this.shownSubagent = ref;
+		this.subagents.setSelected(ref);
+		this.transcript.hidden = !!ref;
+		this.subagentView.element.hidden = !ref;
+		this.updateWaitingNotice();
+		if (!ref) {
+			this.subagentView.clear();
+			this.scrollToEnd(true);
+		}
+	}
+
+	private async renderSubagent(ref: SubagentRef): Promise<void> {
+		const session = this.session;
+		const run = this.subagents.run(ref.runId);
+		const step = run?.steps[ref.step];
+		if (!session || !run || !step) {
+			return;
+		}
+		let history: HistoryItem[] = [];
+		if (step.hasTranscript) {
+			try {
+				({ history } = await this.piHost.call('subagentTranscript', { sessionId: session.sessionId, runId: ref.runId, step: ref.step }));
+			} catch {
+				return;
+			}
+		}
+		if (this.session === session && sameSubagent(this.shownSubagent, ref)) {
+			this.subagentView.render(run, step, history);
+		}
+	}
+
+	private updateWaitingNotice(): void {
+		if (this.waitingNotice) {
+			this.waitingNotice.hidden = !this.shownSubagent || (this.approvals.size === 0 && this.questions.size === 0);
+		}
+	}
+
+	private updateMainRow(): void {
+		const agent = this.session && this.tabs.get(this.session.sessionId);
+		this.subagents.setMain(agent?.title ?? '', agent?.status ?? 'idle');
+	}
+
+	private updateSplit(): void {
+		this.split.classList.toggle('with-subagents', this.subagents.hasRuns);
 	}
 
 	override focus(): void {
@@ -877,6 +1027,7 @@ export class AgentViewPane extends ViewPane {
 		agent.waiting.clear(); // refilled from its pending events below
 		void this.changes.load(opened.sessionId).catch(() => undefined);
 		this.renderHistory(opened.history);
+		void this.refreshSubagents();
 		if (opened.notice) {
 			this.appendNotice(opened.notice);
 		}
@@ -1165,6 +1316,11 @@ export class AgentViewPane extends ViewPane {
 		this.turn = 0;
 		this.transcriptStore.clear();
 		clearNode(this.transcript);
+		this.subagentScheduler.cancel();
+		this.subagentPoll.clear();
+		this.subagents.setRuns([]);
+		this.showSubagentView(undefined);
+		this.updateSplit();
 	}
 
 	private renderHistory(history: HistoryItem[]): void {
@@ -1208,6 +1364,9 @@ export class AgentViewPane extends ViewPane {
 			}
 		}
 		this.input.clear();
+		if (this.shownSubagent) {
+			this.showSubagentView(undefined); // the message goes to the main agent: show it there
+		}
 		this.transcript.querySelector('.hydra-empty')?.remove();
 		const turn = ++this.turn;
 		this.appendUser(text, turn);
@@ -1309,7 +1468,12 @@ export class AgentViewPane extends ViewPane {
 				this.packageStrip.setStatus(event.key, event.text);
 				break;
 			case 'uiWidget':
-				this.packageStrip.setWidget(event.key, event.lines);
+				if (SUBAGENT_WIDGETS.has(event.key)) {
+					// pi-subagents' machine-readable status for RPC hosts: the sidebar shows it instead.
+					this.subagentScheduler.schedule();
+				} else {
+					this.packageStrip.setWidget(event.key, event.lines);
+				}
 				break;
 			case 'uiEditorText':
 				this.input.clear();
@@ -1328,6 +1492,9 @@ export class AgentViewPane extends ViewPane {
 				this.appendProse(event.delta);
 				break;
 			case 'toolStart': {
+				if (event.toolName === SUBAGENT_TOOL) {
+					this.subagentScheduler.schedule();
+				}
 				const row = this.appendStep(event.toolName, event.args);
 				this.stepRows.set(event.toolCallId, row);
 				this.updateWorking();
@@ -1344,6 +1511,9 @@ export class AgentViewPane extends ViewPane {
 				}
 				break;
 			case 'toolEnd': {
+				if (event.toolName === SUBAGENT_TOOL) {
+					this.subagentScheduler.schedule();
+				}
 				this.settleApproval(event.toolCallId, localize('hydra.approvalSkipped', "Skipped"));
 				for (const changed of this.snapshotPaths.get(event.toolCallId) ?? []) {
 					void this.changes.refresh(changed);
@@ -1552,6 +1722,7 @@ export class AgentViewPane extends ViewPane {
 
 	/** What the agent is doing right now, and for how long, while it runs. */
 	private updateWorking(): void {
+		this.updateWaitingNotice();
 		if (!this.working) {
 			return;
 		}
@@ -1765,22 +1936,4 @@ function appendStats(container: HTMLElement, stats: { added: number; removed: nu
 }
 
 /** The file a tool works on, when its arguments name one. */
-function pathArg(args: unknown): string | undefined {
-	const a = args && typeof args === 'object' ? args as Record<string, unknown> : undefined;
-	const path = a?.path ?? a?.file_path;
-	return typeof path === 'string' ? path : undefined;
-}
 
-function describeArgs(args: unknown): string {
-	if (!args || typeof args !== 'object') {
-		return '';
-	}
-	const a = args as Record<string, unknown>;
-	for (const key of ['path', 'file_path', 'command', 'pattern', 'query', 'url']) {
-		if (typeof a[key] === 'string') {
-			return a[key] as string;
-		}
-	}
-	const json = JSON.stringify(args);
-	return json.length > 120 ? json.slice(0, 117) + '…' : json;
-}
