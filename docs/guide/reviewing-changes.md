@@ -1,6 +1,6 @@
 # Reviewing changes and checkpoints
 
-Idra tracks every file the agent changes, whether it used its edit tools or ran a shell command. You review those changes in the editor, where the code lives.
+Idra tracks every file the agent changes, whether it used its edit tools or ran a shell command. You review those changes in the editor, where your code is.
 
 ## Keep or undo a hunk
 

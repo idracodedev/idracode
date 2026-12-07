@@ -15,9 +15,9 @@ When the agent asks, you can **Run** the command, **Skip** it, or **Always allow
 
 ### The reviewer model in Auto mode
 
-In Auto mode a second model looks at each shell command and package tool call before it runs. It judges the call by what it does: harmless lookups such as `ls` or `grep` run, and anything with effects it can't vouch for comes to you with a short reason. Pick a fast, careful model for this under **Idra Settings › Models**. The reviewer sends the command and some context to that model's provider.
+In Auto mode a second model looks at each shell command and package tool call before it runs. It judges the call by what it does: harmless lookups such as `ls` or `grep` run, and anything whose effects it can't judge as safe comes to you with a short reason. Pick a fast, careful model for this under **Idra Settings › Models**. The reviewer sends the command and some context to that model's provider.
 
-The reviewer is a convenience, not a sandbox. If a project or command matters, use **Ask** mode.
+The reviewer is a convenience and does not sandbox commands. If a project or command matters, use **Ask** mode.
 
 ### Allowed commands
 
