@@ -10,6 +10,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SubagentRun, SubagentState, SubagentStep } from "./protocol.js";
+import type { ChildCharge } from "./spend.js";
 
 /** pi-subagents' override for where it keeps its files. */
 const TEMP_ROOT_ENV = "PI_SUBAGENTS_TEMP_ROOT";
@@ -50,6 +51,9 @@ interface StatusFile {
 		endedAt?: number;
 		toolCount?: number;
 		turnCount?: number;
+		tokens?: { total?: number };
+		/** Set once the step finished. */
+		totalCost?: { costUsd?: number };
 		error?: string;
 	}[];
 }
@@ -80,8 +84,11 @@ export function toState(value: string | undefined): SubagentState {
 	}
 }
 
-/** A run as the workbench shows it, without the child session paths. */
-export function toRun(id: string, status: StatusFile): SubagentRun {
+/**
+ * A run as the workbench shows it, without the child session paths.
+ * `liveCost` is what a step without a final cost has spent so far.
+ */
+export function toRun(id: string, status: StatusFile, liveCost: (index: number) => number | undefined = () => undefined): SubagentRun {
 	const steps: SubagentStep[] = (status.steps ?? []).map((step, index) => ({
 		index,
 		agent: step.agent ?? "subagent",
@@ -92,6 +99,8 @@ export function toRun(id: string, status: StatusFile): SubagentRun {
 		...(step.startedAt ? { startedAt: step.startedAt } : {}),
 		...(step.endedAt ?? step.lastActivityAt ? { updatedAt: step.endedAt ?? step.lastActivityAt } : {}),
 		...(step.toolCount !== undefined ? { toolCount: step.toolCount } : {}),
+		...(typeof step.tokens?.total === "number" && step.tokens.total > 0 ? { tokens: step.tokens.total } : {}),
+		...costOf(typeof step.totalCost?.costUsd === "number" ? step.totalCost.costUsd : liveCost(index)),
 		...(step.error ? { error: step.error } : {}),
 		hasTranscript: Boolean(step.sessionFile),
 	}));
@@ -105,18 +114,54 @@ export function toRun(id: string, status: StatusFile): SubagentRun {
 	};
 }
 
+function costOf(cost: number | undefined): { cost?: number } {
+	return cost !== undefined && Number.isFinite(cost) && cost >= 0 ? { cost } : {};
+}
+
 /**
  * Reads run folders and remembers each status file by its modification time,
  * so the frequent refreshes while runs work only reread what changed.
  */
 export class SubagentRuns {
 	private readonly cache = new Map<string, { mtimeMs: number; status: StatusFile | undefined }>();
+	private readonly costs = new Map<string, { mtimeMs: number; size: number; cost: number }>();
 
 	constructor(private readonly roots: () => Promise<string[]> = () => runRoots()) {}
 
 	/** The background runs `sessionFile` started, oldest first. */
 	async list(sessionFile: string): Promise<SubagentRun[]> {
 		const runs: SubagentRun[] = [];
+		for (const { id, status } of await this.scan(sessionFile)) runs.push(toRun(id, status, await this.liveCosts(status)));
+		return runs.sort((a, b) => a.startedAt - b.startedAt);
+	}
+
+	/**
+	 * What each step of `sessionFile`'s background runs cost, for totals and
+	 * spending limits: runs the agent never waited for leave no result in its
+	 * session, so their cost is only here.
+	 */
+	async charges(sessionFile: string): Promise<ChildCharge[]> {
+		const charges: ChildCharge[] = [];
+		for (const { id, status } of await this.scan(sessionFile)) {
+			const live = await this.liveCosts(status);
+			(status.steps ?? []).forEach((step, index) => {
+				const cost = typeof step.totalCost?.costUsd === "number" ? step.totalCost.costUsd : live(index);
+				if (!(cost !== undefined && cost > 0)) return;
+				charges.push({
+					asyncRunId: id,
+					...(step.sessionFile ? { sessionFile: step.sessionFile } : {}),
+					...(step.model ? { model: step.model } : {}),
+					cost,
+					at: step.endedAt ?? step.lastActivityAt ?? step.startedAt ?? status.lastUpdate ?? status.startedAt ?? 0,
+				});
+			});
+		}
+		return charges;
+	}
+
+	/** The run folders of runs `sessionFile` started. */
+	private async scan(sessionFile: string): Promise<{ id: string; status: StatusFile }[]> {
+		const found: { id: string; status: StatusFile }[] = [];
 		const seen = new Set<string>();
 		for (const root of await this.roots()) {
 			let ids: string[];
@@ -130,13 +175,46 @@ export class SubagentRuns {
 				const path = join(root, id, "status.json");
 				seen.add(path);
 				const status = await this.read(path);
-				if (status?.sessionId === sessionFile) runs.push(toRun(id, status));
+				if (status?.sessionId === sessionFile) found.push({ id, status });
 			}
 		}
 		for (const path of this.cache.keys()) {
 			if (!seen.has(path)) this.cache.delete(path);
 		}
-		return runs.sort((a, b) => a.startedAt - b.startedAt);
+		return found;
+	}
+
+	/** Steps without a final cost yet: what their session files show they spent so far. */
+	private async liveCosts(status: StatusFile): Promise<(index: number) => number | undefined> {
+		const costs = new Map<number, number>();
+		const steps = status.steps ?? [];
+		for (let index = 0; index < steps.length; index++) {
+			const step = steps[index];
+			if (typeof step.totalCost?.costUsd === "number" || !step.sessionFile?.endsWith(".jsonl")) continue;
+			const cost = await this.sessionCost(step.sessionFile);
+			if (cost !== undefined) costs.set(index, cost);
+		}
+		return (index) => costs.get(index);
+	}
+
+	/** The summed list-price cost of a session file's model replies, reread only when the file changed. */
+	private async sessionCost(file: string): Promise<number | undefined> {
+		let info: { mtimeMs: number; size: number };
+		try {
+			info = await stat(file);
+		} catch {
+			return undefined;
+		}
+		const cached = this.costs.get(file);
+		if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.cost;
+		let cost = 0;
+		for (const message of await sessionMessages(file)) {
+			const m = message as { role?: string; usage?: { cost?: { total?: number } } };
+			if (m.role === "assistant") cost += m.usage?.cost?.total ?? 0;
+		}
+		this.costs.set(file, { mtimeMs: info.mtimeMs, size: info.size, cost });
+		if (this.costs.size > 200) this.costs.delete(this.costs.keys().next().value!);
+		return cost;
 	}
 
 	/** The session file of one step of a run `sessionFile` started. */

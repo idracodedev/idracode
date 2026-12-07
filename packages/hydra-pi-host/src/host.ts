@@ -29,7 +29,7 @@ import {
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
 import { readableError } from "./errors.js";
-import { billedCost, type OpenSpend, SavedSpend, subagentCost } from "./spend.js";
+import { billedCost, type OpenSpend, SavedSpend, subagentCost, withBackground } from "./spend.js";
 import { SubagentRuns, sessionMessages } from "./subagents.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
@@ -76,6 +76,7 @@ import {
 	type SavedSession,
 	type SessionInfo,
 	type SessionUsage,
+	type ToolReview,
 	type WorktreeInfo,
 } from "./protocol.js";
 
@@ -130,6 +131,8 @@ export class PiHost {
 	/** Gates the tool calls of every session's subagents (see childGate.ts). */
 	private readonly childGate: ChildGateServer;
 	/** Subagent calls whose changes are being tracked: the workspace before, or undefined for an edit-tool call. */
+	/** How each subagent tool call was decided, by session id and the child's tool call id. */
+	private readonly childReviews = new Map<string, Map<string, ToolReview>>();
 	private readonly childCalls = new Map<string, { sessionId: string; before?: Promise<string | undefined>; shadow?: ShadowRepo }>();
 	private readonly logins = new Map<string, Login>();
 	/** Running `complete` requests by requestId, so `cancelComplete` can stop them. */
@@ -288,7 +291,10 @@ export class PiHost {
 				const { sessionId, runId, step } = request.params;
 				const file = this.get(sessionId).sessionFile;
 				const child = file && (await this.subagentRuns.childSession(file, runId, step));
-				return { history: child ? toHistory(await sessionMessages(child)) : [] };
+				if (!child) return { history: [] };
+				const reviews = this.childReviews.get(sessionId);
+				const history = toHistory(await sessionMessages(child));
+				return { history: reviews ? history.map((item) => (item.kind === "tool" && reviews.has(item.toolCallId) ? { ...item, review: reviews.get(item.toolCallId) } : item)) : history };
 			}
 			case "listSessions":
 				return { sessions: await this.listSessions(request.params.cwd) };
@@ -394,7 +400,7 @@ export class PiHost {
 				const step = this.spendLimits.perAgent || 0;
 				if (step > 0) {
 					// One more limit's worth from what it has spent now.
-					const spent = billedCost(session.sessionManager.getEntries(), await this.subscriptions());
+					const spent = billedCost(await this.costEntries(session), await this.subscriptions());
 					this.extraAllowance.set(sessionId, Math.max(this.extraAllowance.get(sessionId) ?? 0, spent));
 				}
 				return {};
@@ -811,22 +817,29 @@ export class PiHost {
 		input: string,
 		signal: AbortSignal | undefined,
 		subagent = false,
+		onReview?: (review: ToolReview) => void,
 	): Promise<boolean> {
+		const decided = (allow: boolean, by: NonNullable<ToolReview["by"]>, reason?: string) => {
+			onReview?.({ state: allow ? "allowed" : "skipped", by, ...(reason ? { reason } : {}) });
+			return allow;
+		};
 		const { mode, allowed = [] } = this.permissions;
-		if (mode === "full") return true;
-		if (SHELL_TOOLS.has(toolName) ? isAllowedCommand(input, allowed) : isAllowedTool(toolName, allowed)) return true;
+		if (mode === "full") return decided(true, "full");
+		if (SHELL_TOOLS.has(toolName) ? isAllowedCommand(input, allowed) : isAllowedTool(toolName, allowed)) return decided(true, "list");
 		let reason: string | undefined;
 		if (mode === "auto") {
+			onReview?.({ state: "reviewing", by: "reviewer" });
 			this.send({ event: "session", sessionId, data: { type: "commandReview", toolCallId, state: "reviewing" } });
 			const review = await this.review(sessionId, cwd, toolName, input, signal);
-			if (signal?.aborted) return false;
+			if (signal?.aborted) return decided(false, "reviewer", review.reason);
 			if (review.allow) {
 				this.send({ event: "session", sessionId, data: { type: "commandReview", toolCallId, state: "allowed", reason: review.reason } });
-				return true;
+				return decided(true, "reviewer", review.reason);
 			}
 			reason = review.reason;
 		}
-		return this.askApproval(sessionId, toolCallId, toolName, input, signal, reason, subagent);
+		onReview?.({ state: "waiting", by: "user", ...(reason ? { reason } : {}) });
+		return decided(await this.askApproval(sessionId, toolCallId, toolName, input, signal, reason, subagent), "user", reason);
 	}
 
 	/**
@@ -859,7 +872,8 @@ export class PiHost {
 		}
 		if (!isGatedTool(toolName, request.info)) return {};
 		const input = describeToolCall(toolName, request.input);
-		if (!(await this.permit(sessionId, cwd, toolCallId, toolName, input, signal, true))) {
+		const record = (review: ToolReview) => this.recordChildReview(sessionId, request.toolCallId, review);
+		if (!(await this.permit(sessionId, cwd, toolCallId, toolName, input, signal, true, record))) {
 			const what = SHELL_TOOLS.has(toolName) ? "command" : `${toolName} call`;
 			return { block: `The user skipped this ${what}. Do not run it again; carry on without it or report what you need.` };
 		}
@@ -874,6 +888,15 @@ export class PiHost {
 			await before;
 		}
 		return {};
+	}
+
+	/** Keeps how a subagent's call was decided, for its transcript; the oldest go past a few thousand. */
+	private recordChildReview(sessionId: string, toolCallId: string, review: ToolReview): void {
+		let reviews = this.childReviews.get(sessionId);
+		if (!reviews) this.childReviews.set(sessionId, (reviews = new Map()));
+		reviews.delete(toolCallId);
+		reviews.set(toolCallId, review);
+		if (reviews.size > 5000) reviews.delete(reviews.keys().next().value!);
 	}
 
 	/** A subagent's call finished: send what it changed, then tell the workbench to look again. */
@@ -1133,7 +1156,7 @@ export class PiHost {
 			tokens: { ...stats.tokens },
 			subscription,
 			autoCompaction: session.autoCompactionEnabled,
-			subagentCost: subagentCost(session.sessionManager.getEntries(), new Set()),
+			subagentCost: subagentCost(await this.costEntries(session), new Set()),
 			...(context ? { context: { tokens: context.tokens, window: context.contextWindow, percent: context.percent } } : {}),
 			...(limits.agent || limits.day ? { limits } : {}),
 		};
@@ -1152,26 +1175,35 @@ export class PiHost {
 		const subs = await this.subscriptions();
 		const limits: NonNullable<SessionUsage["limits"]> = {};
 		if (perAgent && perAgent > 0) {
-			const spent = billedCost(session.sessionManager.getEntries(), subs);
+			const spent = billedCost(await this.costEntries(session), subs);
 			limits.agent = { spent, limit: perAgent + (this.extraAllowance.get(session.sessionId) ?? 0) };
 		}
 		if (perDay && perDay > 0) {
-			limits.day = { spent: await this.savedSpend.today(this.openSpend(), subs), limit: perDay };
+			limits.day = { spent: await this.savedSpend.today(await this.openSpend(), subs), limit: perDay };
 		}
 		return limits;
 	}
 
-	private openSpend(): OpenSpend[] {
-		return [...this.sessions.values()].map(({ session: s }) => ({
-			file: s.sessionManager.getSessionFile(),
-			cwd: s.sessionManager.getCwd(),
-			entries: s.sessionManager.getEntries(),
-		}));
+	/** A session's entries with what its background subagents cost, waited for or not. */
+	private async costEntries(session: AgentSession): Promise<unknown[]> {
+		const entries = session.sessionManager.getEntries();
+		const file = session.sessionFile;
+		return withBackground(entries, file ? await this.subagentRuns.charges(file) : []);
+	}
+
+	private async openSpend(): Promise<OpenSpend[]> {
+		return Promise.all(
+			[...this.sessions.values()].map(async ({ session: s }) => ({
+				file: s.sessionManager.getSessionFile(),
+				cwd: s.sessionManager.getCwd(),
+				entries: await this.costEntries(s),
+			})),
+		);
 	}
 
 	/** What agents spent per project, worktrees included, from every saved session. */
 	private async projectSpend(): Promise<HostResults["projectSpend"]> {
-		const spend = await this.savedSpend.byFolder(this.openSpend(), await this.subscriptions(), (cwd) => this.worktrees.projectOf(cwd));
+		const spend = await this.savedSpend.byFolder(await this.openSpend(), await this.subscriptions(), (cwd) => this.worktrees.projectOf(cwd));
 		return { projects: [...spend].map(([cwd, s]) => ({ cwd, ...s })).filter((p) => p.listTotal > 0) };
 	}
 
@@ -1401,6 +1433,7 @@ export class PiHost {
 		this.send({ event: "agents" });
 		entry.gate?.dispose();
 		for (const [id, call] of this.childCalls) if (call.sessionId === sessionId) this.childCalls.delete(id);
+		this.childReviews.delete(sessionId);
 		entry.unsubscribe();
 		if (entry.session.isStreaming) await entry.session.abort();
 		entry.session.dispose();

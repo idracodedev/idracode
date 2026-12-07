@@ -879,6 +879,39 @@ describe("PiHost", () => {
 			expect(eventsFor(s.sessionId).find((e) => e.type === "fileSnapshot" && e.toolCallId === "subagent:c5")).toMatchObject({ before: "old\n" });
 		});
 
+		it("shows how each of a subagent's commands was reviewed in its transcript", async () => {
+			await call({ method: "setPermissions", params: { mode: "ask" } });
+			const s = await call<{ sessionId: string; sessionFile: string }>({ method: "createSession", params: { cwd, model: model() } });
+			const child = await childOf(s.sessionId);
+			const allowed = child.call("bash", { command: "true" });
+			await call({ method: "answerApproval", params: { sessionId: s.sessionId, toolCallId: (await approvalFor(s.sessionId, "subagent:c1")).toolCallId, allow: true } });
+			await allowed;
+			const skipped = child.call("bash", { command: "false" });
+			await call({ method: "answerApproval", params: { sessionId: s.sessionId, toolCallId: (await approvalFor(s.sessionId, "subagent:c2")).toolCallId, allow: false } });
+			await skipped;
+
+			// The child's session, as pi-subagents leaves it.
+			const temp = mkdtempSync(join(tmpdir(), "hydra-runs-"));
+			const childFile = join(temp, "child.jsonl");
+			const toolCall = (id: string, command: string) => ({ type: "toolCall", id, name: "bash", arguments: { command } });
+			writeFileSync(childFile, [
+				{ type: "message", message: { role: "assistant", content: [toolCall("c1", "true"), toolCall("c2", "false"), toolCall("c3", "ls")] } },
+			].map((e) => JSON.stringify(e)).join("\n") + "\n");
+			mkdirSync(join(temp, "async-subagent-runs", "run-1"), { recursive: true });
+			writeFileSync(join(temp, "async-subagent-runs", "run-1", "status.json"), JSON.stringify({ runId: "run-1", sessionId: s.sessionFile, state: "running", steps: [{ agent: "worker", status: "running", sessionFile: childFile }] }));
+			process.env.PI_SUBAGENTS_TEMP_ROOT = temp;
+			try {
+				const { history } = await call<{ history: { toolCallId?: string; review?: unknown }[] }>({ method: "subagentTranscript", params: { sessionId: s.sessionId, runId: "run-1", step: 0 } });
+				expect(history.map((h) => [h.toolCallId, h.review])).toEqual([
+					["c1", { state: "allowed", by: "user" }],
+					["c2", { state: "skipped", by: "user" }],
+					["c3", undefined],
+				]);
+			} finally {
+				delete process.env.PI_SUBAGENTS_TEMP_ROOT;
+			}
+		});
+
 		it("blocks a subagent's edits in read-only mode", async () => {
 			await call({ method: "setPermissions", params: { mode: "readOnly" } });
 			const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });

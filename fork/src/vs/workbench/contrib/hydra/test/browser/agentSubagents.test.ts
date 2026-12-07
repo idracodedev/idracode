@@ -10,7 +10,7 @@ import { HistoryItem, SubagentRun, SubagentStep } from '../../../../../platform/
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IMarkdownRendererService, MarkdownRendererService } from '../../../../../platform/markdown/browser/markdownRenderer.js';
 import { NullOpenerService } from '../../../../../platform/opener/test/common/nullOpenerService.js';
-import { describeArgs, pathArg, sameSubagent, SubagentRef, SubagentSidebar, SubagentTranscript, SubagentWaitingNotice } from '../../browser/agentSubagents.js';
+import { describeArgs, describeReview, pathArg, sameSubagent, SubagentRef, SubagentSidebar, SubagentTranscript, SubagentWaitingNotice } from '../../browser/agentSubagents.js';
 
 function step(index: number, overrides: Partial<SubagentStep> = {}): SubagentStep {
 	return { index, agent: 'worker', state: 'running', hasTranscript: true, ...overrides };
@@ -90,6 +90,21 @@ suite('Hydra - subagents', () => {
 				{ label: 'Fix the login', detail: 'main agent', level: '1', status: 'working', selected: true, group: false },
 				{ label: 'worker', detail: 'working · gpt-5.6-luna', level: '2', status: 'working', selected: false, group: false },
 				{ label: 'reviewer', detail: 'done', level: '2', status: 'idle', selected: false, group: false },
+			]);
+		});
+
+		test('shows what each subagent cost, and a group the sum of its steps', () => {
+			const list = sidebar();
+			list.setRuns([
+				run('a', [step(0, { model: 'anthropic/claude-haiku-5-5', cost: 0.042 })]),
+				run('c', [step(0, { agent: 'scout', state: 'done', cost: 0.1 }), step(1, { agent: 'planner', cost: 0.25 }), step(2, { agent: 'worker', state: 'queued' })], { mode: 'chain' }),
+			]);
+			assert.deepStrictEqual(rows(container).slice(1).map(r => r.detail), [
+				'working · claude-haiku-5-5 · $0.04',
+				'working · $0.35',
+				'done · $0.10',
+				'working · $0.25',
+				'queued',
 			]);
 		});
 
@@ -254,6 +269,32 @@ suite('Hydra - subagents', () => {
 			assert.strictEqual(container.querySelector('.hydra-subagent-working'), null);
 		});
 
+		test('shows tokens and cost in the header', () => {
+			const view = transcript();
+			view.render(run('a', [step(0)]), step(0, { state: 'done', tokens: 12_400, cost: 0.031 }), []);
+			assert.deepStrictEqual(text('.hydra-subagent-facts'), ['done · 12k tokens · $0.03']);
+		});
+
+		test('shows how each tool call was reviewed', () => {
+			const view = transcript();
+			const tool = (id: string, review?: object, isError = false) => ({ kind: 'tool', toolCallId: id, toolName: 'bash', args: { command: id }, result: '', isError, review });
+			view.render(run('a', [step(0)]), step(0), [
+				tool('a', { state: 'allowed', by: 'reviewer', reason: 'Only lists files.' }),
+				tool('b', { state: 'allowed', by: 'list' }),
+				tool('c', { state: 'allowed', by: 'full' }),
+				tool('d', { state: 'allowed', by: 'user' }),
+				tool('e', { state: 'skipped', by: 'user' }, true),
+				tool('f', { state: 'skipped', by: 'reviewer' }, true),
+				tool('g', { state: 'reviewing' }),
+				tool('h', { state: 'waiting', by: 'user' }),
+				tool('i', undefined, true),
+			] as HistoryItem[]);
+			assert.deepStrictEqual(text('.hydra-step-state'), ['auto-allowed', 'allowed', 'full access', 'you allowed', 'skipped', 'stopped', 'reviewing', 'waiting', 'failed']);
+			const states = [...container.querySelectorAll<HTMLElement>('.hydra-step-state')];
+			assert.strictEqual(states[0].title, 'The reviewer model allowed this call.\nReviewer: Only lists files.');
+			assert.deepStrictEqual([...container.querySelectorAll('.hydra-step')].map(r => r.classList.contains('auto-allowed')), [true, false, false, false, false, false, false, false, false]);
+		});
+
 		test('says when a running subagent is still working', () => {
 			const view = transcript();
 			view.render(run('a', [step(0)]), step(0), [{ kind: 'user', text: 'go' }] as HistoryItem[]);
@@ -339,6 +380,12 @@ suite('Hydra - subagents', () => {
 			assert.strictEqual(pathArg({ file_path: 'b.ts' }), 'b.ts');
 			assert.strictEqual(pathArg({ path: 3 }), undefined);
 			assert.strictEqual(pathArg(undefined), undefined);
+		});
+
+		test('describeReview words each verdict', () => {
+			assert.deepStrictEqual(describeReview({ state: 'skipped', by: 'user', reason: 'Deletes files.' }), { label: 'skipped', title: 'You skipped this call.\nReviewer: Deletes files.' });
+			assert.deepStrictEqual(describeReview({ state: 'allowed', by: 'list', reason: 'ignored' }), { label: 'allowed', title: 'On your allow-list.' });
+			assert.strictEqual(describeReview({ state: 'allowed' })?.label, 'you allowed');
 		});
 
 		test('describeArgs shows the target of a tool call', () => {

@@ -67,6 +67,22 @@ const SUBAGENT_TOOL = 'subagent';
 /** pi-subagents' widgets for RPC hosts: run status, and replies to inspect requests. Not for people. */
 const SUBAGENT_WIDGETS = new Set(['subagent-async', 'subagent-inspect']);
 const SUBAGENT_POLL_MS = 2000;
+
+/** The host's prefix for a subagent's tool call ids. */
+const SUBAGENT_CALL_PREFIX = 'subagent:';
+
+/** An event about a subagent's tool call: its review, its approval card, or its end. */
+function isSubagentCallEvent(event: HydraAgentEvent): boolean {
+	switch (event.type) {
+		case 'commandReview':
+		case 'approvalRequest':
+		case 'approvalDismiss':
+		case 'subagentToolEnd':
+			return event.toolCallId.startsWith(SUBAGENT_CALL_PREFIX);
+		default:
+			return false;
+	}
+}
 /** Below this width the subagent list goes above the transcript instead of beside it. */
 const NARROW_SPLIT = 560;
 
@@ -733,6 +749,9 @@ export class AgentViewPane extends ViewPane {
 		await this.piHost.call('answerApproval', { sessionId: session.sessionId, toolCallId, allow }).catch(err => {
 			this.appendError(err instanceof Error ? err.message : String(err));
 		});
+		if (this.shownSubagent && toolCallId.startsWith(SUBAGENT_CALL_PREFIX)) {
+			this.subagentScheduler.schedule();
+		}
 	}
 
 	/** The card's question is answered (or moot): the buttons give way to what happened. */
@@ -1412,6 +1431,10 @@ export class AgentViewPane extends ViewPane {
 	}
 
 	private onAgentEvent(event: HydraAgentEvent): void {
+		if (this.shownSubagent && isSubagentCallEvent(event)) {
+			// The shown subagent's call was reviewed, is waiting, or was answered: show it now, not at the next poll.
+			this.subagentScheduler.schedule();
+		}
 		switch (event.type) {
 			case 'agentStart':
 				this.setBusy(true);

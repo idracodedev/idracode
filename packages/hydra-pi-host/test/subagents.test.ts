@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toHistory } from "../src/host.js";
-import { runRoots, SubagentRuns, sessionMessages } from "../src/subagents.js";
+import { runRoots, SubagentRuns, sessionMessages, toRun } from "../src/subagents.js";
 
 function fixture() {
 	const temp = mkdtempSync(join(tmpdir(), "subagents-"));
@@ -14,6 +14,7 @@ function fixture() {
 		JSON.stringify({ type: "message", message: { role: "user", content: "Write hello.txt" } }),
 		JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "Writing it." }, { type: "toolCall", id: "t1", name: "write", arguments: { path: "hello.txt" } }] } }),
 		JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "t1", isError: false, content: [] } }),
+		JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "Done." }], usage: { cost: { total: 0.02 } } } }),
 		'{"type":"message","mess', // still being written
 	].join("\n"));
 	const run = (id: string, sessionId: string, state: string, startedAt: number) => {
@@ -55,6 +56,26 @@ describe("subagent runs", () => {
 			{ kind: "user", text: "Write hello.txt" },
 			{ kind: "assistant", text: "Writing it." },
 			{ kind: "tool", toolCallId: "t1", toolName: "write", args: { path: "hello.txt" }, isError: false },
+			{ kind: "assistant", text: "Done." },
 		]);
+	});
+
+	it("reads a finished step's tokens and cost", () => {
+		const run = toRun("r", { runId: "r", state: "complete", steps: [{ agent: "a", status: "complete", tokens: { total: 1200 }, totalCost: { costUsd: 0.04 } }, { agent: "b", status: "running" }] } as never, (i) => (i === 1 ? 0.5 : undefined));
+		expect(run.steps[0]).toMatchObject({ tokens: 1200, cost: 0.04 });
+		expect(run.steps[1]).toMatchObject({ cost: 0.5 });
+		expect(run.steps[1].tokens).toBeUndefined();
+	});
+
+	it("adds up what a running step has spent from its session", async () => {
+		const { root } = fixture();
+		const runs = new SubagentRuns(async () => [root]);
+		expect((await runs.list("/s/parent.jsonl")).map((r) => r.steps[0].cost)).toEqual([0.02, 0.02]);
+		const charges = await runs.charges("/s/parent.jsonl");
+		expect(charges.map((c) => [c.asyncRunId, c.cost, c.model]).sort()).toEqual([
+			["a-run", 0.02, "openai-codex/gpt-5.6-luna"],
+			["b-run", 0.02, "openai-codex/gpt-5.6-luna"],
+		]);
+		expect(await runs.charges("/s/nobody.jsonl")).toEqual([]);
 	});
 });

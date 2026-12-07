@@ -136,9 +136,25 @@ export interface SubagentStep {
 	startedAt?: number;
 	updatedAt?: number;
 	toolCount?: number;
+	/** Tokens it used, in and out. */
+	tokens?: number;
+	/** What it cost so far, in US dollars at the model's list price. */
+	cost?: number;
 	error?: string;
 	/** Whether `subagentTranscript` can show it. */
 	hasTranscript: boolean;
+}
+
+/**
+ * How Idra decided about a subagent's tool call: still `reviewing` or
+ * `waiting` for the user, or `allowed` or `skipped`, and by what: full
+ * access, the allow-list, the reviewer model or the user.
+ */
+export interface ToolReview {
+	state: "reviewing" | "waiting" | "allowed" | "skipped";
+	by?: "full" | "list" | "reviewer" | "user";
+	/** The reviewer's reason. */
+	reason?: string;
 }
 
 /** A background run of pi-subagents that a session started: one agent, or a chain or parallel group. */
@@ -165,7 +181,8 @@ export interface OpenedSession extends SessionInfo {
 export type HistoryItem =
 	| { kind: "user"; text: string }
 	| { kind: "assistant"; text: string }
-	| { kind: "tool"; toolCallId: string; toolName: string; args: unknown; isError: boolean }
+	/** `review` is set on a subagent's tool calls that went through Idra's permissions. */
+	| { kind: "tool"; toolCallId: string; toolName: string; args: unknown; isError: boolean; review?: ToolReview }
 	/** Earlier messages were summarized here; `tokensBefore` is how full the context was. */
 	| { kind: "compaction"; tokensBefore: number };
 

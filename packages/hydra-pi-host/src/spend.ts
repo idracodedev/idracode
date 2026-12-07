@@ -24,13 +24,49 @@ interface ChildResult {
 	sessionFile?: string;
 	model?: string;
 	usage?: { cost?: number | { total?: number } };
+	/** Only on charges from `withBackground`: the background run the step belongs to. */
+	asyncRunId?: string;
 }
 
-/** The details of a `subagent` (or wait) tool result. */
+/** The details of a `subagent` (or wait) tool result. `completions` are the background runs a wait covered. */
 interface SubagentDetails {
 	mode?: unknown;
 	results?: unknown;
-	completions?: { results?: ChildResult[] }[];
+	completions?: { runId?: string; results?: ChildResult[] }[];
+}
+
+/** One step of a background run, as its status file tells it: what it has cost so far. */
+export interface ChildCharge {
+	asyncRunId: string;
+	sessionFile?: string;
+	/** `provider/id`. */
+	model?: string;
+	cost: number;
+	/** When it last spent, in ms. */
+	at: number;
+}
+
+/**
+ * A session's entries plus what its background runs cost, so a run the
+ * agent never waited for counts too. A child whose result the session
+ * already has is not counted twice.
+ */
+export function withBackground(entries: readonly unknown[], charges: readonly ChildCharge[]): unknown[] {
+	if (!charges.length) return [...entries];
+	return [
+		...entries,
+		...charges.map((c): CostEntry => ({
+			type: "message",
+			message: {
+				role: "toolResult",
+				timestamp: c.at,
+				details: {
+					mode: "background",
+					results: [{ asyncRunId: c.asyncRunId, sessionFile: c.sessionFile, model: c.model, usage: { cost: c.cost } }],
+				},
+			},
+		})),
+	];
 }
 
 /**
@@ -50,22 +86,22 @@ export function billedCost(entries: readonly unknown[], subscriptions: ReadonlyS
 }
 
 /**
- * What a session's subagents cost, from the results pi-subagents left in it:
- * subagents that ran in the foreground, and background ones the agent waited
- * for. A background run nobody waited on keeps its usage in pi-subagents'
- * own files and is not counted. A child counts once, however often its
- * result is repeated.
+ * What a session's subagents cost, from the results pi-subagents left in it
+ * (subagents that ran in the foreground, and background ones the agent waited
+ * for) and from background charges `withBackground` added. A child counts
+ * once, however often its result is repeated.
  */
 export function subagentCost(entries: readonly unknown[], subscriptions: ReadonlySet<string>, since = 0): number {
 	let total = 0;
+	// A child is known by its run id, its session file, or (for background charges) the run a wait already covered.
 	const seen = new Set<string>();
 	const add = (result: ChildResult) => {
-		const id = result.runId ? `run:${result.runId}` : result.sessionFile ? `session:${result.sessionFile}` : undefined;
-		if (id && seen.has(id)) return;
+		const keys = [result.runId && `run:${result.runId}`, result.sessionFile && `session:${result.sessionFile}`].filter((k): k is string => !!k);
+		if (keys.some((k) => seen.has(k)) || (result.asyncRunId && seen.has(`async:${result.asyncRunId}`))) return;
+		for (const k of keys) seen.add(k);
 		const raw = result.usage?.cost;
 		const cost = typeof raw === "number" ? raw : (raw?.total ?? 0);
 		if (!(cost > 0)) return;
-		if (id) seen.add(id);
 		const provider = result.model?.includes("/") ? result.model.slice(0, result.model.indexOf("/")) : undefined;
 		if (provider && subscriptions.has(provider)) return;
 		total += cost;
@@ -75,6 +111,8 @@ export function subagentCost(entries: readonly unknown[], subscriptions: Readonl
 		if (entry.type !== "message" || m?.role !== "toolResult") continue;
 		const details = m.details;
 		if (!details || typeof details.mode !== "string" || !Array.isArray(details.results)) continue;
+		// Counted or not, a waited-for run is accounted for by its result.
+		for (const completion of details.completions ?? []) if (completion?.runId) seen.add(`async:${completion.runId}`);
 		if ((m.timestamp ?? 0) < since) continue;
 		for (const result of details.results as ChildResult[]) add(result ?? {});
 		for (const completion of details.completions ?? []) for (const result of completion?.results ?? []) add(result ?? {});
@@ -236,7 +274,7 @@ function slim(entry: CostEntry): CostEntry | undefined {
 			details: {
 				mode: d.mode,
 				results: (d.results as ChildResult[]).map(child),
-				completions: (Array.isArray(d.completions) ? d.completions : []).map((c) => ({ results: (c?.results ?? []).map(child) })),
+				completions: (Array.isArray(d.completions) ? d.completions : []).map((c) => ({ runId: c?.runId, results: (c?.results ?? []).map(child) })),
 			},
 		},
 	};

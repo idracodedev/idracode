@@ -8,9 +8,10 @@ import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
-import { HistoryItem, SubagentRun, SubagentState, SubagentStep } from '../../../../platform/hydra/common/piHost.js';
+import { HistoryItem, SubagentRun, SubagentState, SubagentStep, ToolReview } from '../../../../platform/hydra/common/piHost.js';
 import { ProseHooks, StreamingMarkdown } from './agentProse.js';
 import { renderWithPills } from './promptInput.js';
+import { formatCost, formatTokens } from './usageFormat.js';
 
 /** A subagent of the open agent: one step of one of its background runs. */
 export interface SubagentRef {
@@ -44,6 +45,12 @@ const DOT_STATUS: Record<SubagentState, string> = {
 /** `provider/id` without the provider. */
 function shortModel(model: string | undefined): string | undefined {
 	return model?.slice(model.indexOf('/') + 1);
+}
+
+/** What a run's steps cost together, if any has a cost. */
+function runCost(run: SubagentRun | undefined): number | undefined {
+	const costs = run?.steps.map(s => s.cost).filter((c): c is number => c !== undefined) ?? [];
+	return costs.length ? costs.reduce((a, b) => a + b, 0) : undefined;
 }
 
 /** What a step was asked to do, from pi-subagents' session name ("worker: Implement ..."). */
@@ -138,9 +145,17 @@ export class SubagentSidebar extends Disposable {
 	}
 
 	private detail(run: SubagentRun | undefined, step: SubagentStep | undefined): string {
-		const state = STATE_LABEL[step?.state ?? run?.state ?? 'queued'];
+		const parts = [STATE_LABEL[step?.state ?? run?.state ?? 'queued']];
 		const model = shortModel(step?.model);
-		return model ? `${state} · ${model}` : state;
+		if (model) {
+			parts.push(model);
+		}
+		// A group shows what all its steps cost.
+		const cost = step ? step.cost : runCost(run);
+		if (cost) {
+			parts.push(formatCost(cost));
+		}
+		return parts.join(' · ');
 	}
 
 	private row(level: number, label: string, detail: string, status: string, ref: SubagentRef | undefined, task?: string, group = false): void {
@@ -250,6 +265,12 @@ export class SubagentTranscript extends Disposable {
 		if (step.toolCount) {
 			facts.push(localize('hydra.subagentTools', "{0} tool calls", step.toolCount));
 		}
+		if (step.tokens) {
+			facts.push(localize('hydra.subagentTokens', "{0} tokens", formatTokens(step.tokens)));
+		}
+		if (step.cost !== undefined) {
+			facts.push(formatCost(step.cost));
+		}
 		if (step.updatedAt) {
 			facts.push(fromNow(step.updatedAt, true));
 		}
@@ -287,7 +308,15 @@ export class SubagentTranscript extends Disposable {
 					if (path) {
 						this.hooks.linkifyPath(target, path);
 					}
-					append(row, $('span.hydra-step-state')).textContent = item.isError ? localize('hydra.failed', "failed") : '';
+					const state = append(row, $('span.hydra-step-state'));
+					const review = item.review && describeReview(item.review);
+					if (review) {
+						row.classList.toggle('auto-allowed', item.review?.state === 'allowed' && item.review.by === 'reviewer');
+						state.textContent = review.label;
+						state.title = review.title;
+					} else {
+						state.textContent = item.isError ? localize('hydra.failed', "failed") : '';
+					}
 					break;
 				}
 			}
@@ -300,6 +329,32 @@ export class SubagentTranscript extends Disposable {
 			append(this.element, $('.hydra-subagent-working')).textContent = localize('hydra.subagentWorkingNow', "Working…");
 		}
 		this.element.scrollTop = sameRun && !atEnd ? scrollTop : this.element.scrollHeight;
+	}
+}
+
+/** How a subagent's tool call was let through or stopped, for its row: a short label and a longer tooltip. */
+export function describeReview(review: ToolReview): { label: string; title: string } | undefined {
+	const why = review.reason ? `\n${localize('hydra.reviewReason', "Reviewer: {0}", review.reason)}` : '';
+	switch (review.state) {
+		case 'reviewing':
+			return { label: localize('hydra.reviewing', "reviewing"), title: localize('hydra.reviewingTitle', "The reviewer model is checking this call.") };
+		case 'waiting':
+			return { label: localize('hydra.waiting', "waiting"), title: localize('hydra.reviewWaitingTitle', "Waiting for your answer in the main conversation.") + why };
+		case 'skipped':
+			return review.by === 'user'
+				? { label: localize('hydra.reviewSkipped', "skipped"), title: localize('hydra.reviewSkippedTitle', "You skipped this call.") + why }
+				: { label: localize('hydra.reviewStopped', "stopped"), title: localize('hydra.reviewStoppedTitle', "This call was stopped before it ran.") + why };
+		case 'allowed':
+			switch (review.by) {
+				case 'reviewer':
+					return { label: localize('hydra.autoAllowed', "auto-allowed"), title: localize('hydra.reviewAllowedTitle', "The reviewer model allowed this call.") + why };
+				case 'list':
+					return { label: localize('hydra.reviewListed', "allowed"), title: localize('hydra.reviewListedTitle', "On your allow-list.") };
+				case 'full':
+					return { label: localize('hydra.reviewFull', "full access"), title: localize('hydra.reviewFullTitle', "Full access: calls run without a check.") };
+				default:
+					return { label: localize('hydra.reviewApproved', "you allowed"), title: localize('hydra.reviewApprovedTitle', "You allowed this call.") + why };
+			}
 	}
 }
 

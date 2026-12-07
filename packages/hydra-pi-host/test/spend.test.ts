@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { billedCost, SavedSpend, startOfToday, subagentCost } from "../src/spend.js";
+import { billedCost, SavedSpend, startOfToday, subagentCost, withBackground } from "../src/spend.js";
 
 const reply = (cost: number, provider = "anthropic", timestamp = Date.now()) => ({
 	type: "message",
@@ -63,6 +63,29 @@ describe("spend", () => {
 		expect(subagentCost(entries, subs, startOfToday())).toBe(0.75);
 		expect(billedCost(entries, subs, startOfToday())).toBe(1.75);
 		expect(subagentCost(entries, new Set())).toBe(14.75);
+	});
+
+	it("counts background runs nobody waited for, once each", () => {
+		const now = Date.now();
+		const entries = [
+			reply(1),
+			// Waited for: its result is already here, by run id.
+			{ type: "message", message: { role: "toolResult", toolName: "subagent", timestamp: now, details: { mode: "single", results: [], completions: [{ runId: "waited", results: [{ runId: "x", usage: { cost: 2 } }] }] } } },
+			// Ran in the foreground with a known session file.
+			children([{ sessionFile: "/tmp/fg.jsonl", usage: { cost: 0.5 } }]),
+		];
+		const withRuns = withBackground(entries, [
+			{ asyncRunId: "waited", cost: 2, at: now },
+			{ asyncRunId: "other", sessionFile: "/tmp/fg.jsonl", cost: 0.5, at: now },
+			{ asyncRunId: "never", sessionFile: "/tmp/n.jsonl", model: "anthropic/claude-haiku-5-5", cost: 0.3, at: now },
+			{ asyncRunId: "sub", model: "openai-codex/gpt-6", cost: 4, at: now },
+			{ asyncRunId: "old", cost: 8, at: startOfToday() - 1 },
+		]);
+		const subs = new Set(["openai-codex"]);
+		expect(subagentCost(withRuns, subs)).toBeCloseTo(10.8);
+		expect(subagentCost(withRuns, subs, startOfToday())).toBeCloseTo(2.8);
+		expect(subagentCost(withRuns, new Set(), startOfToday())).toBeCloseTo(6.8);
+		expect(withBackground(entries, [])).toEqual(entries);
 	});
 
 	it("reads subagent results from saved sessions", async () => {
