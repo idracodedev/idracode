@@ -2,7 +2,7 @@
 import type { OpenCodeSnapshot } from "./opencodeModels.js";
 
 export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
-	fetchedAt: "2026-12-02T14:28:58.446Z",
+	fetchedAt: "2026-12-07T11:29:26.699Z",
 	providers: {
 		"opencode": [
 			{
@@ -841,6 +841,49 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0
+						}
+					}
+				}
+			},
+			{
+				"id": "deepseek-v4.1-flash-ultra-fast",
+				"name": "DeepSeek V4.1 Flash Ultra Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 384000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 1.2,
+							"cache": {
+								"read": 0.024
+							}
+						},
+						"output": {
+							"price": 4.8
 						}
 					}
 				}
@@ -2758,7 +2801,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					"input": [
 						"text",
 						"image/jpeg",
-						"image/png"
+						"image/png",
+						"image/webp"
 					]
 				},
 				"capabilities": {
@@ -2799,7 +2843,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					"input": [
 						"text",
 						"image/jpeg",
-						"image/png"
+						"image/png",
+						"image/webp"
 					]
 				},
 				"capabilities": {
@@ -2840,7 +2885,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					"input": [
 						"text",
 						"image/jpeg",
-						"image/png"
+						"image/png",
+						"image/webp"
 					]
 				},
 				"capabilities": {
@@ -3833,6 +3879,92 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						}
 					}
 				}
+			},
+			{
+				"id": "subq-savant-1.4-free",
+				"name": "SubQ Savant 1.4 Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/png",
+						"image/jpeg",
+						"image/webp",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 4194304,
+					"output": 4194304
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
+						}
+					}
+				}
+			},
+			{
+				"id": "tinsel-alpha-free",
+				"name": "Tinsel Alpha Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image",
+						"video",
+						"audio",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 524288
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
+						}
+					}
+				}
 			}
 		],
 		"opencode-go": [
@@ -4154,6 +4286,48 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "glm-5.4",
+				"name": "GLM-5.4",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 1.4,
+							"cache": {
+								"read": 0.26
+							}
+						},
+						"output": {
+							"price": 4.4
+						}
+					}
+				}
+			},
+			{
 				"id": "gpt-5.6-luna",
 				"name": "GPT-5.6 Luna",
 				"type": "chat",
@@ -4261,7 +4435,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					"input": [
 						"text",
 						"image/jpeg",
-						"image/png"
+						"image/png",
+						"image/webp"
 					]
 				},
 				"capabilities": {
@@ -4286,45 +4461,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 6
-						}
-					}
-				}
-			},
-			{
-				"id": "hy3",
-				"name": "Hy3",
-				"type": "chat",
-				"recommended_api": "chat-completions",
-				"api": {
-					"chat-completions": {}
-				},
-				"modalities": {
-					"input": [
-						"text"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 256000,
-					"output": 128000
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0.14,
-							"cache": {
-								"read": 0.035
-							}
-						},
-						"output": {
-							"price": 0.58
 						}
 					}
 				}
@@ -4411,45 +4547,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0.281
-						}
-					}
-				}
-			},
-			{
-				"id": "hy4-preview",
-				"name": "Hy4 preview",
-				"type": "chat",
-				"recommended_api": "chat-completions",
-				"api": {
-					"chat-completions": {}
-				},
-				"modalities": {
-					"input": [
-						"text"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 1048576,
-					"output": 65536
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0.834,
-							"cache": {
-								"read": 0.042
-							}
-						},
-						"output": {
-							"price": 2.501
 						}
 					}
 				}
@@ -4833,7 +4930,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"limit": {
 					"context": 1000000,
-					"output": 512000
+					"output": 524288
 				},
 				"cost": {
 					"text": {
@@ -4845,6 +4942,50 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0.6
+						}
+					}
+				}
+			},
+			{
+				"id": "minimax-m4",
+				"name": "MiniMax M4",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {},
+					"messages": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 262144
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.8,
+							"cache": {
+								"read": 0.05
+							}
+						},
+						"output": {
+							"price": 3.1
 						}
 					}
 				}
@@ -5196,6 +5337,49 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 2.7
+						}
+					}
+				}
+			},
+			{
+				"id": "subq-savant-1.4-free",
+				"name": "SubQ Savant 1.4 Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/png",
+						"image/jpeg",
+						"image/webp",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 4194304,
+					"output": 4194304
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
 						}
 					}
 				}
