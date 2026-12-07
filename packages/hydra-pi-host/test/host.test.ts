@@ -390,6 +390,7 @@ describe("PiHost", () => {
 		expect(readFileSync(join(cwd, "safe.txt"), "utf8")).toBe("y");
 		expect(reviewed[0]).toContain("<request>\ntidy up\n</request>");
 		expect(reviewed[0]).toContain("<command>\nprintf y > safe.txt\n</command>");
+		expect(reviewed[0]).toContain("may be vague, or cover more work than this one call");
 		const reviews = eventsFor(s.sessionId).filter((e) => e.type === "commandReview");
 		expect(reviews.map((e) => (e as { state: string }).state)).toEqual(["reviewing", "allowed", "reviewing"]);
 		expect(reviews[1]).toMatchObject({ reason: "Writes one file in the workspace." });
