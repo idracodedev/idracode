@@ -318,9 +318,10 @@ extensions.
   methods pi supports: API key, OAuth/device sign-in (`/login` flow rendered in a browser window),
   ambient cloud credentials (Bedrock/Vertex), or a custom OpenAI-compatible endpoint
   (`models.json`, `pi.registerProvider`).
-- **Key storage:** by default keys go in the OS keychain (VS Code `SecretStorage`) and are passed
-  to pi at startup with `modelRuntime.setRuntimeApiKey(provider, key)`, so they never touch
-  `auth.json`. Option: "Share with pi CLI" writes them to pi's `auth.json` instead.
+- **Key storage:** keys go in the OS keychain (VS Code `SecretStorage`) and are passed to pi at
+  startup with `modelRuntime.setRuntimeApiKey(provider, key)`. Since alpha.3 they are also
+  written to pi's `auth.json`, so subagent workers and the pi CLI can use them; a provider
+  signed in with OAuth there keeps its login. Removing a key removes it from both.
 - **Model roles:** separate model settings for *Agent*, *Inline edit (Cmd+K)*,
   *Autocomplete*, and *Compaction*, with a "test" button that measures latency.
 - **No telemetry of code or prompts.** VS Code telemetry is off by default in the fork.

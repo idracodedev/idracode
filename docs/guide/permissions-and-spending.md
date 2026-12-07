@@ -39,8 +39,6 @@ Set limits under **Idra Settings › Behavior**. Both are in US dollars at the m
 - **Spending limit per agent.** When an agent goes over it, it stops. You can allow it the same amount again with **Allow More**.
 - **Spending limit per day.** Covers all agents together, including Pi sessions you run in a terminal. It resets at midnight.
 
-Background subagent runs count toward the agent that started them. Use through a subscription login doesn't count toward the limits. The **Projects** view shows what agents in each project have spent, in total and today, and how much your subscriptions covered at list prices.
+Background subagent runs count toward the agent that started them, including runs from sessions you have since closed. Idra checks the limits while they run, even when the main agent is idle, and stops background runs when a limit is reached. Use through a subscription login doesn't count toward the limits. The **Projects** view shows what agents in each project have spent, in total and today, and how much your subscriptions covered at list prices.
 
-Costs are estimates from list prices. Your provider's bill is the real number.
-
-> **Known limit:** limits are checked when the main agent's model replies. A long background subagent run can go past a limit before anything stops it. See [Troubleshooting](troubleshooting.md).
+Costs are estimates from list prices. Your provider's bill is the real number. Usage is recorded when a model reply finishes, so a reply that is already on its way can take the spend a little past a limit.

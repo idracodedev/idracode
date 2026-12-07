@@ -28,8 +28,7 @@ Idra used to be called Hydra Code. Some names still use it, such as worktree bra
 
 - **Apple silicon only.** There is no Intel, Windows or Linux build yet.
 - **No automatic updates.** Install new releases from the [releases page](https://github.com/idracodedev/idracode/releases).
-- **Spending limits react late for subagents.** Limits are checked when the main agent's model replies, so a long background subagent run can go past a limit before anything stops it.
-- **Closed sessions are missing from spend totals.** Background runs from a closed session that the agent never waited for aren't counted in today's or the project's spend.
+- **Spending limits can be passed by one reply.** Usage is recorded when a model reply finishes, so a reply already on its way can go a little past a limit.
 - **Subagent check labels aren't saved.** How a subagent's command was checked is shown while the session is open, but not after it is closed and reopened.
 - **Cmd+L and the agent start screen** from the design are not built yet.
 

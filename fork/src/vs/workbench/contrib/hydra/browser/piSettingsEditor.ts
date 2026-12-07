@@ -196,7 +196,7 @@ export class PiSettingsEditor extends EditorPane {
 
 		// Providers
 		const providers = this.section(page, localize('hydra.ps.providers', "Providers"),
-			localize('hydra.ps.providersDesc', "Keys you add here go to the OS keychain and reach pi only in memory. Logins from pi's /login command and environment variables are picked up too."));
+			localize('hydra.ps.providersDesc', "Keys you add here go to the OS keychain and to pi's ~/.pi/agent/auth.json, so subagents and the pi CLI can use them too. Logins from pi's /login command and environment variables are picked up as well."));
 		const filter = append(providers, $<HTMLInputElement>('input.hps-input.hps-filter', {
 			type: 'search',
 			placeholder: localize('hydra.ps.filter', "Filter providers"),
@@ -342,7 +342,7 @@ export class PiSettingsEditor extends EditorPane {
 			password: true,
 			ignoreFocusLost: true,
 			title: localize('hydra.ps.keyTitle', "API key for {0}", provider.name),
-			prompt: localize('hydra.ps.keyPrompt', "Stored in the OS keychain, never in a file."),
+			prompt: localize('hydra.ps.keyPrompt', "Stored in the OS keychain and in pi's auth.json, so the pi CLI can use it too."),
 		});
 		if (!apiKey?.trim()) {
 			return;
@@ -354,7 +354,7 @@ export class PiSettingsEditor extends EditorPane {
 	private async removeKey(provider: ProviderInfo): Promise<void> {
 		const { confirmed } = await this.dialogs.confirm({
 			message: localize('hydra.ps.removeKeyQ', "Remove the {0} key?", provider.name),
-			detail: localize('hydra.ps.removeKeyDetail', "It is deleted from the OS keychain. Agents that use {0} stop working until you add a key again.", provider.name),
+			detail: localize('hydra.ps.removeKeyDetail', "It is deleted from the OS keychain and from pi's auth.json, so the pi CLI loses it too. Agents that use {0} stop working until you add a key again.", provider.name),
 			primaryButton: localize('hydra.ps.removeKeyOk', "Remove key"),
 		});
 		if (confirmed) {

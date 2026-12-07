@@ -415,7 +415,7 @@ registerAction2(class extends Action2 {
 		const apiKey = await quickInput.input({
 			password: true,
 			ignoreFocusLost: true,
-			prompt: localize('hydra.keyPrompt', "API key for {0}. Stored in the OS keychain, never in a file.", provider),
+			prompt: localize('hydra.keyPrompt', "API key for {0}. Stored in the OS keychain and in pi's auth.json, so the pi CLI can use it too.", provider),
 		});
 		if (!apiKey) {
 			return;
