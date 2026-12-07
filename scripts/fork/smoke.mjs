@@ -534,6 +534,9 @@ try {
 	const selectCard = await page.$eval('.hydra-agent .hydra-question:not(.settled)', el => el.innerText);
 	if (!/Pick a color/.test(selectCard) || !/Green/.test(selectCard)) { throw new Error('Package select card: ' + selectCard); }
 	await page.screenshot({ path: join(out, `agent-package-question-${slug}.png`) });
+	// While a question waits, the working line says so, with the time.
+	const working = await page.$eval('.hydra-agent .hydra-working', el => ({ hidden: el.hidden, waiting: el.classList.contains('waiting'), text: el.innerText }));
+	if (working.hidden || !working.waiting || !/Waiting for you/.test(working.text) || !/\d+s/.test(working.text)) { throw new Error('Working line while a question waits: ' + JSON.stringify(working)); }
 	await page.locator('.hydra-agent .hydra-question:not(.settled) .hydra-question-option', { hasText: 'Green' }).click();
 	await page.waitForSelector('.hydra-agent .hydra-question[data-kind="confirm"]:not(.settled)', { timeout: 10_000 });
 	const confirmCard = await page.$eval('.hydra-agent .hydra-question:not(.settled)', el => el.innerText);
@@ -542,8 +545,9 @@ try {
 	await page.waitForFunction(() => [...document.querySelectorAll('.hydra-agent .hydra-prose')].some(e => /The user picked Green\./.test(e.textContent ?? '')), undefined, { timeout: 30_000 });
 	await page.waitForFunction(() => document.querySelector('.hydra-agent .hydra-package-strip:not([hidden])')?.textContent?.includes('Color: Green'), undefined, { timeout: 5_000 });
 	await page.waitForFunction(() => !document.querySelector('.hydra-agent .hydra-stop:not([hidden])'), undefined, { timeout: 30_000 });
+	if (!await page.$eval('.hydra-agent .hydra-working', el => el.hidden)) { throw new Error('Working line still shown after the turn'); }
 	await page.screenshot({ path: join(out, `agent-package-answered-${slug}.png`) });
-	console.log('PACKAGE QUESTIONS: select and confirm answered, status shown OK');
+	console.log('PACKAGE QUESTIONS: select and confirm answered, status shown, working line waited OK');
 
 	// ask_user: the model asks; "Something else…" turns the choice into a typed answer.
 	await page.click('.hydra-agent .hydra-input');

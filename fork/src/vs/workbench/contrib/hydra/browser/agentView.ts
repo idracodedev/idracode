@@ -93,6 +93,11 @@ export class AgentViewPane extends ViewPane {
 	/** Provider display names from pi ("OpenAI Codex"), for the model label. */
 	private readonly providerNames = new Map<string, string>();
 	private busy = false;
+	/** "Working · 12s" above the composer while the agent runs, and the view's progress bar. */
+	private working!: HTMLElement;
+	private busySince = 0;
+	private readonly workingTimer = this._register(new MutableDisposable());
+	private readonly workingProgress = this._register(new MutableDisposable());
 	private prose: StreamingMarkdown | undefined;
 	private fileLinks!: FileLinkResolver;
 	/** Rendered markdown in the transcript; cleared with it. */
@@ -189,6 +194,8 @@ export class AgentViewPane extends ViewPane {
 			}
 		}));
 		this.renderEmptyState();
+		this.working = append(root, $('.hydra-working', { role: 'status', 'aria-live': 'off' }));
+		this.working.hidden = true;
 
 		this.changesPanel = append(root, $('.hydra-changes', { role: 'region', 'aria-label': localize('hydra.changesLabel', "Agent changes") }));
 		this.renderChangesScheduler = this._register(new RunOnceScheduler(() => this.renderChanges(), 100));
@@ -630,6 +637,7 @@ export class AgentViewPane extends ViewPane {
 		this.transcriptStore.add(addDisposableListener(run, EventType.CLICK, () => this.answerApproval(session, toolCallId, true)));
 		this.transcriptStore.add(addDisposableListener(skip, EventType.CLICK, () => this.answerApproval(session, toolCallId, false)));
 		this.approvals.set(toolCallId, card);
+		this.updateWorking();
 		this.scrollToEnd(true);
 	}
 
@@ -643,18 +651,27 @@ export class AgentViewPane extends ViewPane {
 		this.steps = undefined;
 		const card = new QuestionCard(this.transcript, request, (value: UiAnswer) => {
 			this.questions.delete(request.requestId);
+			this.updateWorking();
 			this.tabs.answered(session.sessionId, request.requestId);
 			void this.piHost.call('answerUi', { sessionId: session.sessionId, requestId: request.requestId, ...(value === undefined ? {} : { value }) }).catch(err => {
 				this.appendError(err instanceof Error ? err.message : String(err));
 			});
 		}, this.transcriptStore);
 		this.questions.set(request.requestId, card);
+		this.updateWorking();
 		this.scrollToEnd(true);
 	}
 
 	private async answerApproval(session: SessionInfo, toolCallId: string, allow: boolean): Promise<void> {
 		this.tabs.answered(session.sessionId, toolCallId);
-		this.settleApproval(toolCallId, allow ? localize('hydra.approvalRan', "Allowed") : localize('hydra.approvalSkipped', "Skipped"));
+		if (allow) {
+			// Allowed: the step row carries on with the tool; the card has done its job.
+			this.approvals.get(toolCallId)?.remove();
+			this.approvals.delete(toolCallId);
+			this.updateWorking();
+		} else {
+			this.settleApproval(toolCallId, localize('hydra.approvalSkipped', "Skipped"));
+		}
 		if (allow) {
 			this.setStepState(toolCallId, localize('hydra.running', "running"));
 		}
@@ -676,6 +693,7 @@ export class AgentViewPane extends ViewPane {
 			clearNode(actions as HTMLElement);
 			append(actions as HTMLElement, $('span.hydra-approval-outcome')).textContent = outcome;
 		}
+		this.updateWorking();
 	}
 
 	/** The small status after a tool row's name ("running", "reviewing", ...). */
@@ -1273,6 +1291,7 @@ export class AgentViewPane extends ViewPane {
 			case 'uiDismiss':
 				this.questions.get(event.requestId)?.settle(localize('hydra.question.dismissed', "No longer needed"));
 				this.questions.delete(event.requestId);
+				this.updateWorking();
 				break;
 			case 'uiNotify':
 				this.notificationService.notify({
@@ -1306,6 +1325,7 @@ export class AgentViewPane extends ViewPane {
 			case 'toolStart': {
 				const row = this.appendStep(event.toolName, event.args);
 				this.stepRows.set(event.toolCallId, row);
+				this.updateWorking();
 				this.scrollToEnd();
 				break;
 			}
@@ -1326,6 +1346,7 @@ export class AgentViewPane extends ViewPane {
 				this.snapshotPaths.delete(event.toolCallId);
 				const row = this.stepRows.get(event.toolCallId);
 				this.stepRows.delete(event.toolCallId);
+				this.updateWorking();
 				if (row) {
 					const state = row.querySelector('.hydra-step-state');
 					if (state) {
@@ -1508,8 +1529,43 @@ export class AgentViewPane extends ViewPane {
 	}
 
 	private setBusy(busy: boolean): void {
+		const started = busy && !this.busy;
 		this.busy = busy;
 		this.stopButton.hidden = !busy;
+		if (started) {
+			this.busySince = Date.now();
+			const timer = setInterval(() => this.updateWorking(), 1000);
+			this.workingTimer.value = { dispose: () => clearInterval(timer) };
+			const runner = this.getProgressIndicator()?.show(true, 300);
+			this.workingProgress.value = { dispose: () => runner?.done() };
+		} else if (!busy) {
+			this.workingTimer.clear();
+			this.workingProgress.clear();
+		}
+		this.updateWorking();
+	}
+
+	/** What the agent is doing right now, and for how long, while it runs. */
+	private updateWorking(): void {
+		if (!this.working) {
+			return;
+		}
+		this.working.hidden = !this.busy;
+		if (!this.busy) {
+			return;
+		}
+		const waiting = this.approvals.size > 0 || this.questions.size > 0;
+		const tools = [...this.stepRows.values()].map(row => row.querySelector('.hydra-step-verb')?.textContent ?? '').filter(Boolean);
+		const what = waiting ? localize('hydra.working.waiting', "Waiting for you")
+			: tools.length > 0 ? localize('hydra.working.tool', "Running {0}", [...new Set(tools)].join(', '))
+				: localize('hydra.working.thinking', "Working");
+		const seconds = Math.floor((Date.now() - this.busySince) / 1000);
+		const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+		this.working.classList.toggle('waiting', waiting);
+		clearNode(this.working);
+		append(this.working, $('span.hydra-working-dot'));
+		append(this.working, $('span.hydra-working-what')).textContent = what;
+		append(this.working, $('span.hydra-working-time')).textContent = elapsed;
 	}
 
 	/** Shows the restore button on messages after which the agent changed files. */
