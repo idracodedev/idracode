@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { applyOpenCodeSnapshot, type OpenCodeSnapshot } from "./opencodeModels.js";
 import { OPENCODE_SNAPSHOT } from "./opencodeModels.generated.js";
+import { prepareChildRuntime } from "./childRuntime.js";
 import { stripContext, withContext } from "./context.js";
 import { registerAskUser } from "./askUser.js";
 import type { ChildCallReply, ChildCallRequest, ChildResultNotice } from "./childGate.js";
@@ -43,6 +44,7 @@ import {
 	type InlineExtension,
 	getAgentDir,
 	ModelRuntime,
+	readStoredCredential,
 	type ResourceLoader,
 	SessionManager,
 	SettingsManager,
@@ -104,6 +106,10 @@ export interface PiHostOptions {
 	worktreeRoot?: string;
 	/** OpenCode Zen/Go models to use instead of pi's built-in lists. Defaults to the build-time snapshot; `false` keeps pi's. */
 	openCodeModels?: OpenCodeSnapshot | false;
+	/** Put a `node` shim on PATH and name the pi package for extensions' child processes (see childRuntime.ts). Default true. */
+	childRuntime?: boolean;
+	/** Save keys from `setApiKey` to auth.json too, for other pi processes. Default true. */
+	storeApiKeys?: boolean;
 }
 
 type Send = (message: HostMessage) => void;
@@ -175,6 +181,7 @@ export class PiHost {
 			result: (notice) => this.childResult(notice),
 		});
 		this.agentDir = options.agentDir ?? getAgentDir();
+		if (options.childRuntime !== false) prepareChildRuntime({ binDir: join(this.agentDir, "hydra", "bin") });
 		const runtime =
 			options.modelRuntime ??
 			ModelRuntime.create({
@@ -214,6 +221,34 @@ export class PiHost {
 		await this.childGate.dispose();
 	}
 
+	/**
+	 * Keys set in the editor also go to pi's auth.json, where every other pi reads them:
+	 * subagent workers, `pi` in a terminal, a host started before the editor hands keys over.
+	 * A provider signed in with OAuth there keeps its login.
+	 */
+	private async storeApiKey(runtime: ModelRuntime, provider: string, apiKey: string | undefined): Promise<void> {
+		if (this.options.storeApiKeys === false) return;
+		const stored = readStoredCredential(provider, join(this.agentDir, "auth.json"));
+		if (stored && stored.type !== "api_key") return;
+		try {
+			if (!apiKey) {
+				if (stored) await runtime.logout(provider);
+				return;
+			}
+			if (stored?.key === apiKey || !runtime.getProvider(provider)?.auth.apiKey?.login) return;
+			await runtime.login(provider, "api_key", {
+				prompt: async (prompt) => {
+					if (prompt.type !== "secret") throw new Error(`unexpected ${prompt.type} prompt`);
+					return apiKey;
+				},
+				notify: () => {},
+			});
+		} catch (err) {
+			// The key still works in this host; only other pi processes miss it.
+			process.stderr.write(`hydra-pi-host: could not save the ${provider} key to auth.json: ${readableError(err instanceof Error ? err.message : String(err))}\n`);
+		}
+	}
+
 	private async dispatch(request: HostRequest): Promise<HostResults[HostRequest["method"]]> {
 		switch (request.method) {
 			case "hello":
@@ -227,6 +262,7 @@ export class PiHost {
 				} else {
 					await runtime.removeRuntimeApiKey(provider);
 				}
+				await this.storeApiKey(runtime, provider, apiKey ?? undefined);
 				return {};
 			}
 
