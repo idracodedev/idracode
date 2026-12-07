@@ -13,6 +13,7 @@ import { ChildGateServer } from "./childGateHost.js";
 import { enableFaux, FAUX_PROVIDER, type FauxHandle, isFauxEnabled, registerFauxTools } from "./faux.js";
 import { completeFim, supportsFim } from "./fim.js";
 import { applyExtensionDefaults, describeHarness, recordRequests, requestInfo, saveDefaultTools } from "./harness.js";
+import { TerminalView } from "./terminal.js";
 import { createUIContext, type UiQuestion } from "./ui.js";
 import {
 	describeToolCall,
@@ -38,6 +39,7 @@ import {
 	DefaultPackageManager,
 	DefaultResourceLoader,
 	type ExtensionAPI,
+	type ExtensionUIContext,
 	type InlineExtension,
 	getAgentDir,
 	ModelRuntime,
@@ -139,6 +141,12 @@ export class PiHost {
 	/** Shell commands waiting for `answerApproval`, by session id and tool call id. */
 	private readonly approvals = new Map<string, { sessionId: string; resolve: (allow: boolean) => void; event: HydraAgentEvent; seq: number }>();
 	/** Package questions (`ctx.ui`) waiting for `answerUi`, by request id. */
+	/** Each session's agent-view UI context, which its extensions get back when a terminal view closes. */
+	private readonly agentViewUis = new Map<string, ExtensionUIContext>();
+	/** Prompts the agent view sent and pi has not started yet; any other user message came from the terminal view. */
+	private readonly sentPrompts = new Map<string, string[]>();
+	/** The open terminal view (pi's TUI on one session); one at a time. */
+	private terminal?: { terminalId: string; sessionId: string; view: TerminalView };
 	private readonly uiRequests = new Map<string, { sessionId: string; resolve: (value: unknown) => void; event: HydraAgentEvent; seq: number }>();
 	/** Orders pending questions across both maps, for `attachSession`. */
 	private questionSeq = 0;
@@ -305,6 +313,18 @@ export class PiHost {
 
 			case "prompt":
 				return this.prompt(request.params);
+
+			case "openTerminal":
+				return this.openTerminal(request.params);
+			case "terminalInput":
+				if (this.terminal?.terminalId === request.params.terminalId) this.terminal.view.input(request.params.data);
+				return {};
+			case "terminalResize":
+				if (this.terminal?.terminalId === request.params.terminalId) this.terminal.view.resize(request.params.cols, request.params.rows);
+				return {};
+			case "closeTerminal":
+				if (this.terminal?.terminalId === request.params.terminalId) this.terminal.view.close();
+				return {};
 
 			case "abort":
 				this.declineApprovals(request.params.sessionId);
@@ -696,6 +716,7 @@ export class PiHost {
 				queueMicrotask(() => session.abortRetry());
 				return;
 			}
+			if (event.type === "message_start" && event.message.role === "user") this.echoUserMessage(sessionId, event.message);
 			const data = translate(event);
 			if (data) this.send({ event: "session", sessionId, data });
 			// After each model reply (before its tool calls run), and after each turn for subagents' results.
@@ -715,12 +736,14 @@ export class PiHost {
 			send({ type: "uiNotify", level: "warning", message: `Subagents' tool calls skip Idra's permissions: ${(err as Error).message}` });
 		}
 		// Gives packages a UI (their questions become cards in the agent view) and runs their session_start handlers.
+		const agentViewUi = createUIContext(session.extensionRunner.getUIContext(), {
+			send: send,
+			ask: (question, signal) => this.askUi(sessionId, question, signal),
+		});
+		this.agentViewUis.set(sessionId, agentViewUi);
 		await session.bindExtensions({
 			mode: "rpc",
-			uiContext: createUIContext(session.extensionRunner.getUIContext(), {
-				send: send,
-				ask: (question, signal) => this.askUi(sessionId, question, signal),
-			}),
+			uiContext: agentViewUi,
 			onError: (err) => send({ type: "uiNotify", level: "error", message: `${basename(err.extensionPath)}: ${err.error}` }),
 		});
 		return session;
@@ -865,8 +888,10 @@ export class PiHost {
 		if (signal?.aborted) return Promise.resolve(false);
 		return new Promise((resolve) => {
 			const key = `${sessionId}:${toolCallId}`;
+			const inTerminal = new AbortController();
 			const done = (allow: boolean) => {
 				signal?.removeEventListener("abort", onAbort);
+				inTerminal.abort();
 				this.approvals.delete(key);
 				resolve(allow);
 			};
@@ -879,7 +904,70 @@ export class PiHost {
 			const event: HydraAgentEvent = { type: "approvalRequest", toolCallId, toolName, command, ...(reason ? { reason } : {}), ...(subagent ? { subagent } : {}) };
 			this.approvals.set(key, { sessionId, resolve: done, event, seq: ++this.questionSeq });
 			this.send({ event: "session", sessionId, data: event });
+			// Ask in the terminal view too; whichever view answers first decides.
+			const terminal = this.terminal?.sessionId === sessionId ? this.terminal.view : undefined;
+			void terminal?.askApproval(toolName, command, reason, inTerminal.signal).then((allow) => {
+				if (allow === undefined || !this.approvals.has(key)) return;
+				done(allow);
+				this.send({ event: "session", sessionId, data: { type: "approvalDismiss", toolCallId } });
+			});
 		});
+	}
+
+	/**
+	 * Shows a user message in the agent view when the agent view didn't send
+	 * it: a prompt typed in the terminal view. The agent view draws its own
+	 * prompts when it sends them.
+	 */
+	private echoUserMessage(sessionId: string, message: unknown): void {
+		const m = message as { content?: unknown };
+		const text = stripContext(typeof m.content === "string" ? m.content : textOf(message));
+		const sent = this.sentPrompts.get(sessionId);
+		const i = sent?.indexOf(text) ?? -1;
+		if (sent && i >= 0) {
+			sent.splice(i, 1);
+			return;
+		}
+		if (text) this.send({ event: "session", sessionId, data: { type: "userMessage", text } });
+	}
+
+	/**
+	 * Opens pi's TUI on a running session, drawing into a workbench terminal.
+	 * A second view closes the first: pi's TUI keeps its keybindings and theme
+	 * in module globals, so two in one process would fight over them.
+	 */
+	private async openTerminal(params: HostParams<"openTerminal">): Promise<HostResults["openTerminal"]> {
+		const session = this.get(params.sessionId);
+		const agentViewUi = this.agentViewUis.get(params.sessionId);
+		if (!agentViewUi) throw new Error("That agent is still starting.");
+		this.terminal?.view.close();
+		const terminalId = randomUUID();
+		const emit = (data: { type: "output"; data: string } | { type: "exit" }) => this.send({ event: "terminal", terminalId, data });
+		const view = new TerminalView({
+			session,
+			cols: params.cols,
+			rows: params.rows,
+			agentViewUi,
+			agentDir: this.agentDir,
+			beforePrompt: async () => {
+				const hit = await this.spendLimitHit(session);
+				if (!hit) return undefined;
+				this.send({ event: "session", sessionId: params.sessionId, data: { type: "spendLimit", ...hit, stopped: false } });
+				return "This agent reached its spend limit. Raise the limit in Idra to keep going.";
+			},
+			output: (data) => emit({ type: "output", data }),
+			onExit: () => {
+				if (this.terminal?.terminalId === terminalId) this.terminal = undefined;
+				emit({ type: "exit" });
+			},
+		});
+		this.terminal = { terminalId, sessionId: params.sessionId, view };
+		// Not awaited: init() waits on the terminal's color reply, which needs the workbench to be drawing already.
+		view.start().catch((err) => {
+			emit({ type: "output", data: `\r\n${err instanceof Error ? err.message : String(err)}\r\n` });
+			view.close();
+		});
+		return { terminalId };
 	}
 
 	/** Asks the workbench a package's question; resolves with undefined when it is cancelled or dismissed. */
@@ -1126,9 +1214,17 @@ export class PiHost {
 			this.send({ event: "session", sessionId: params.sessionId, data: { type: "spendLimit", ...hit, stopped: false } });
 			return { accepted: false, blocked: "spendLimit" };
 		}
+		const text = withContext(params.text, params.context);
+		const sent = this.sentPrompts.get(params.sessionId) ?? [];
+		this.sentPrompts.set(params.sessionId, [...sent, stripContext(text)]);
+		const forget = () => {
+			const list = this.sentPrompts.get(params.sessionId);
+			const i = list?.indexOf(stripContext(text)) ?? -1;
+			if (list && i >= 0) list.splice(i, 1);
+		};
 		return new Promise<{ accepted: boolean }>((resolve, reject) => {
 			let settled = false;
-			const run = session.prompt(withContext(params.text, params.context), {
+			const run = session.prompt(text, {
 				streamingBehavior: params.whileBusy ?? "followUp",
 				// Called once pi has started, steered or queued the prompt. A rejected
 				// prompt comes with an error from run below, which says why.
@@ -1141,10 +1237,16 @@ export class PiHost {
 			// arrive as events; errors before it reject the request.
 			run.then(
 				() => {
-					if (!settled) resolve({ accepted: false });
+					if (!settled) {
+						forget();
+						resolve({ accepted: false });
+					}
 				},
 				(err) => {
-					if (!settled) reject(err);
+					if (!settled) {
+						forget();
+						reject(err);
+					}
 				},
 			);
 		});
@@ -1238,9 +1340,12 @@ export class PiHost {
 	private async disposeSession(sessionId: string) {
 		const entry = this.sessions.get(sessionId);
 		if (!entry) return;
+		if (this.terminal?.sessionId === sessionId) this.terminal.view.close();
 		this.declineApprovals(sessionId);
 		this.dismissUi(sessionId);
 		this.sessions.delete(sessionId);
+		this.agentViewUis.delete(sessionId);
+		this.sentPrompts.delete(sessionId);
 		this.lastRequests.delete(sessionId);
 		this.disabledTools.delete(sessionId);
 		this.extraAllowance.delete(sessionId);

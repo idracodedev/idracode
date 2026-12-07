@@ -920,6 +920,73 @@ describe("PiHost", () => {
 		expect(existsSync(join(cwd, "never.txt"))).toBe(false);
 	});
 
+	it("opens pi's TUI on a running agent, and shows prompts from either view in both", async () => {
+		process.env.PI_OFFLINE = "1"; // no fd/rg downloads
+		faux.setResponses([fauxAssistantMessage("Answer for the agent view."), fauxAssistantMessage("Answer for the terminal.")]);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		const { terminalId } = await call<{ terminalId: string }>({ method: "openTerminal", params: { sessionId: s.sessionId, cols: 100, rows: 30 } });
+		const terminal = () => messages.flatMap((m) => ("event" in m && m.event === "terminal" && m.terminalId === terminalId ? [m.data] : []));
+		const screen = () =>
+			terminal()
+				.flatMap((d) => (d.type === "output" ? [d.data] : []))
+				.join("")
+				.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?<>]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]/g, "");
+		const waitFor = async (check: () => boolean, what: string) => {
+			for (let i = 0; i < 500; i++) {
+				if (check()) return;
+				await new Promise((r) => setTimeout(r, 10));
+			}
+			throw new Error(`timed out waiting for ${what}:\n${screen().slice(-2000)}`);
+		};
+		const agentEnds = () => eventsFor(s.sessionId).filter((e) => e.type === "agentEnd").length;
+
+		// A prompt from the agent view shows in the TUI too.
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "from the agent view" } });
+		await waitFor(() => screen().includes("Answer for the agent view."), "the reply in the TUI");
+		await waitFor(() => agentEnds() === 1, "the first run");
+
+		// One typed in the TUI runs the same session and reaches the agent view.
+		await waitFor(() => screen().includes("from the agent view"), "the prompt in the TUI");
+		await call({ method: "terminalInput", params: { terminalId, data: "from the terminal" } });
+		await new Promise((r) => setTimeout(r, 50));
+		await call({ method: "terminalInput", params: { terminalId, data: "\r" } });
+		await waitFor(() => agentEnds() === 2, "the run started in the TUI");
+		const users = eventsFor(s.sessionId).filter((e) => e.type === "userMessage");
+		expect(users).toEqual([{ type: "userMessage", text: "from the terminal" }]);
+		expect(eventsFor(s.sessionId).flatMap((e) => (e.type === "textDelta" ? [e.delta] : [])).join("")).toContain("Answer for the terminal.");
+
+		// Closing the view leaves the agent running in the agent view.
+		await call({ method: "closeTerminal", params: { terminalId } });
+		expect(terminal().at(-1)).toEqual({ type: "exit" });
+		const listed = await call<{ agents: { sessionId: string }[] }>({ method: "listAgents" });
+		expect(listed.agents.map((a) => a.sessionId)).toContain(s.sessionId);
+	}, 20_000);
+
+	it("asks for approvals in the terminal view too, where the first answer wins", async () => {
+		process.env.PI_OFFLINE = "1";
+		await withExtensions(["bash"]);
+		await call({ method: "setPermissions", params: { mode: "ask" } });
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("bash", { command: "printf y > ran.txt" }), { stopReason: "toolUse" }),
+			fauxAssistantMessage(fauxText("Done.")),
+		]);
+		const s = await call<{ sessionId: string }>({ method: "createSession", params: { cwd, model: model(), persist: false } });
+		const { terminalId } = await call<{ terminalId: string }>({ method: "openTerminal", params: { sessionId: s.sessionId, cols: 100, rows: 30 } });
+		const screen = () =>
+			messages.flatMap((m) => ("event" in m && m.event === "terminal" && m.terminalId === terminalId && m.data.type === "output" ? [m.data.data] : [])).join("");
+		for (let i = 0; i < 300 && !screen().includes("pi"); i++) await new Promise((r) => setTimeout(r, 10));
+		await new Promise((r) => setTimeout(r, 200)); // let init() bind the extensions to the TUI
+		await call({ method: "prompt", params: { sessionId: s.sessionId, text: "run it" } });
+		const request = await waitForEvent(s.sessionId, "approvalRequest");
+		for (let i = 0; i < 300 && !screen().includes("Allow bash?"); i++) await new Promise((r) => setTimeout(r, 10));
+		expect(screen()).toContain("Allow bash?");
+		// Enter picks the first option, Allow; the agent view's card goes away.
+		await call({ method: "terminalInput", params: { terminalId, data: "\r" } });
+		await waitForEnd(s.sessionId);
+		expect(eventsFor(s.sessionId)).toContainEqual({ type: "approvalDismiss", toolCallId: request.toolCallId });
+		expect(readFileSync(join(cwd, "ran.txt"), "utf8")).toBe("y");
+	});
+
 	it("re-attaches to a running agent with its transcript and unanswered questions", async () => {
 		await withExtensions(["bash"]);
 		await call({ method: "setPermissions", params: { mode: "ask" } });

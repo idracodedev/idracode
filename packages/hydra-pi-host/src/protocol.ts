@@ -345,6 +345,16 @@ export type HostRequest =
 	 * still waiting on, to be shown again.
 	 */
 	| { id: number; method: "attachSession"; params: { sessionId: string } }
+	/**
+	 * Open pi's own TUI on a running session (the terminal view). Its output
+	 * arrives as `terminal` events; one terminal view may be open at a time.
+	 */
+	| { id: number; method: "openTerminal"; params: { sessionId: string; cols: number; rows: number } }
+	/** Keys and pastes the user typed into the terminal view. */
+	| { id: number; method: "terminalInput"; params: { terminalId: string; data: string } }
+	| { id: number; method: "terminalResize"; params: { terminalId: string; cols: number; rows: number } }
+	/** Close the terminal view; the session keeps running in the agent view. */
+	| { id: number; method: "closeTerminal"; params: { terminalId: string } }
 	| { id: number; method: "listProviders" }
 	/** Sign out of a provider the pi CLI logged in to (edits auth.json). */
 	| { id: number; method: "removePiLogin"; params: { provider: string } }
@@ -478,6 +488,10 @@ export interface HostResults {
 	projectSpend: { projects: ProjectSpend[] };
 	openSession: OpenedSession;
 	attachSession: OpenedSession;
+	openTerminal: { terminalId: string };
+	terminalInput: Record<string, never>;
+	terminalResize: Record<string, never>;
+	closeTerminal: Record<string, never>;
 	listProviders: { providers: ProviderInfo[] };
 	removePiLogin: Record<string, never>;
 	listPackages: { packages: PackageInfo[]; agentDir: string };
@@ -540,6 +554,8 @@ export type HostResponse =
  */
 export type HydraAgentEvent =
 	| { type: "agentStart" }
+	/** A prompt the agent view did not send: one typed in the terminal view. */
+	| { type: "userMessage"; text: string }
 	| { type: "agentEnd" }
 	| { type: "turnStart" }
 	| { type: "turnEnd" }
@@ -670,7 +686,14 @@ export interface AgentsEventMessage {
 	event: "agents";
 }
 
-export type HostEventMessage = SessionEventMessage | PackageEventMessage | LoginEventMessage | AgentsEventMessage;
+/** Output of a terminal view, or its end (`exit`). */
+export interface TerminalEventMessage {
+	event: "terminal";
+	terminalId: string;
+	data: { type: "output"; data: string } | { type: "exit" };
+}
+
+export type HostEventMessage = SessionEventMessage | PackageEventMessage | LoginEventMessage | AgentsEventMessage | TerminalEventMessage;
 
 export type HostMessage = HostResponse | HostEventMessage;
 

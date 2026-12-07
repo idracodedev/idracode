@@ -1253,6 +1253,11 @@ export class AgentViewPane extends ViewPane {
 				this.endProse();
 				this.setBusy(false);
 				break;
+			case 'userMessage':
+				// Typed in the terminal view (pi's TUI) on this agent's session.
+				this.transcript.querySelector('.hydra-empty')?.remove();
+				this.appendUser(event.text, ++this.turn);
+				break;
 			case 'approvalRequest':
 				this.onApprovalRequest(event.toolCallId, event.toolName, event.command, event.reason, event.subagent === true);
 				break;
