@@ -33,6 +33,7 @@ import { ProjectsViewPane } from './projectsView.js';
 import { HarnessViewPane, openHarnessDocument, reloadHarness } from './harnessView.js';
 import { IHydraAgents } from './hydraAgents.js';
 import './agentChanges.js';
+import './agentTerminal.js';
 import './agentChangesEditor.js';
 import './autocomplete.js';
 import './inlineEdit.js';
