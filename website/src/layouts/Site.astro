@@ -40,6 +40,7 @@ const socialImage = new URL('/brand/social.png', Astro.site);
       </a>
       <nav aria-label="Main navigation">
         <a href="/download/" aria-current={Astro.url.pathname === '/download/' ? 'page' : undefined}>Download</a>
+        <a href={project.docs.home}>Docs</a>
         <a class="project-nav" href={project.sourceUrl}>GitHub</a>
         <a class="nav-preview" href="/preview/" aria-current={Astro.url.pathname === '/preview/' ? 'page' : undefined}>Build guide</a>
       </nav>
@@ -50,6 +51,9 @@ const socialImage = new URL('/brand/social.png', Astro.site);
         <img src="/brand/idra.svg" width="76" height="38" alt="idra" />
       </a>
       <nav aria-label="Footer navigation">
+        <a href={project.docs.home}>Docs</a>
+        <a href={project.releasesUrl}>Releases</a>
+        <a href={project.issuesUrl}>Report an issue</a>
         <a href="/privacy/">Privacy</a>
         <a href="/license.txt">MIT License</a>
         <a href={project.sourceUrl}>GitHub</a>

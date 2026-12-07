@@ -1,6 +1,6 @@
 # Idra Code marketing website
 
-This static Astro project serves the homepage and developer-preview guide. The launch plan is in [docs/MARKETING.md](../docs/MARKETING.md).
+This static Astro project serves the homepage and developer-preview guide.
 
 ## Local development
 
