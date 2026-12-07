@@ -199,6 +199,21 @@
 	opacity: 0.7;
 }
 
+.hydra-project-restore {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: var(--vscode-textLink-foreground);
+	font: inherit;
+	cursor: pointer;
+}
+.hydra-project-restore:hover {
+	text-decoration: underline;
+}
+.hydra-project-restore:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
 /* status dot, as on agent tabs */
 .hydra-projects .hydra-agent-dot {
 	flex: none;

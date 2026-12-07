@@ -51,7 +51,7 @@ import { IActivityService, NumberBadge } from '../../../services/activity/common
 import { IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { INotificationHandle } from '../../../../platform/notification/common/notification.js';
 import { LiveSession, OpenedSession } from '../../../../platform/hydra/common/piHost.js';
-import { IHydraAgents } from './hydraAgents.js';
+import { IHydraAgents, isOpenSavedSession, visibleSavedSessions } from './hydraAgents.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IHostService } from '../../../services/host/browser/host.js';
 import { branchLabel, finishWorktree, projectOf } from './worktrees.js';
@@ -127,6 +127,7 @@ export class AgentViewPane extends ViewPane {
 	private fileLinks!: FileLinkResolver;
 	/** Rendered markdown in the transcript; cleared with it. */
 	private readonly transcriptStore = this._register(new DisposableStore());
+	private readonly recentStore = this._register(new DisposableStore());
 	private steps: HTMLElement | undefined;
 	private readonly stepRows = new Map<string, HTMLElement>();
 	/** Code pasted into the composer as `@path:lines`, by label, as it was when copied. */
@@ -169,6 +170,8 @@ export class AgentViewPane extends ViewPane {
 	private worktreeChoice: boolean | undefined;
 	/** Whether each project is a git repository with a commit, so it can have worktrees. */
 	private readonly repos = new Map<string, Promise<boolean>>();
+	/** Bumps on every recent-list render; a stale fetch must not draw over a newer one. */
+	private recentRender = 0;
 	private readonly badge = this._register(new MutableDisposable<IDisposable>());
 	/** "An agent needs you" notifications, by session, closed once it is shown. */
 	private readonly askNotices = new Map<string, INotificationHandle>();
@@ -291,6 +294,7 @@ export class AgentViewPane extends ViewPane {
 			this.syncAgents(this.hydraAgents.agents);
 			this.tabs.refresh(); // the window's projects may have changed
 			this.updateProjectChip();
+			this.refreshRecentList();
 		}));
 		this.contextChip = append(meta, $('button.hydra-context-chip', { type: 'button' })) as HTMLButtonElement;
 		append(meta, $('span.hydra-hint')).textContent = localize('hydra.hint', "⏎ send   ⇧⏎ new line   esc stop");
@@ -961,19 +965,36 @@ export class AgentViewPane extends ViewPane {
 		return true;
 	}
 
+	/** The saved sessions that are open right now: this window's tabs and every window's live agents. */
+	private liveSessionFiles(): Set<string> {
+		const files = new Set<string>();
+		for (const agent of this.tabs.agents) {
+			if (agent.info.sessionFile) {
+				files.add(agent.info.sessionFile);
+			}
+		}
+		for (const agent of this.hydraAgents.agents) {
+			if (agent.sessionFile) {
+				files.add(agent.sessionFile);
+			}
+		}
+		return files;
+	}
+
 	/** Pick a saved agent for this workspace and open it. */
 	async showAgents(): Promise<void> {
-		const projects = this.openFolders();
-		const lists = await Promise.all((projects.length > 0 ? projects : [await this.cwd()]).map(async cwd =>
-			(await this.listAgents(cwd).catch((): SavedSession[] => [])).map(saved => ({ ...saved, cwd }))));
-		const sessions = lists.flat().sort((a, b) => b.modified.localeCompare(a.modified));
+		const { projects, sessions } = await this.savedSessions();
+		const liveFiles = this.liveSessionFiles();
+		const isHidden = (sessionFile: string) => this.hydraAgents.isHidden(sessionFile);
+		const visible = visibleSavedSessions(sessions, isHidden, liveFiles);
 		if (sessions.length === 0) {
 			await this.quickInput.pick([], { placeHolder: localize('hydra.noAgents', "No saved agents for this workspace yet") });
 			return;
 		}
 		const live = new Map(this.tabs.agents.filter(a => a.info.sessionFile).map(a => [a.info.sessionFile!, a]));
-		type AgentItem = IQuickPickItem & { saved: SavedSession };
-		const items = sessions.map(({ cwd, ...saved }): AgentItem => {
+		type AgentItem = IQuickPickItem & { saved?: SavedSession; hiddenEntry?: boolean };
+		const items: AgentItem[] = visible.map((saved): AgentItem => {
+			const { cwd } = saved;
 			const agent = live.get(saved.sessionFile);
 			const when = saved.sessionFile === this.session?.sessionFile
 				? localize('hydra.agentCurrent', "open now")
@@ -982,12 +1003,62 @@ export class AgentViewPane extends ViewPane {
 				label: agentTitle(saved),
 				description: projects.length > 1 ? `${basename(cwd)} · ${when}` : when,
 				detail: localize('hydra.agentMessages', "{0} messages", saved.messageCount),
+				buttons: isOpenSavedSession(saved, liveFiles) ? undefined : [{
+					iconClass: ThemeIcon.asClassName(Codicon.eyeClosed),
+					tooltip: localize('hydra.hideSaved', "Hide \"{0}\" from the agent lists", agentTitle(saved)),
+				}],
 				saved,
 			};
 		});
-		const picked = await this.quickInput.pick(items, { placeHolder: localize('hydra.pickAgent', "Open an agent"), matchOnDetail: true });
-		if (picked) {
+		items.push({
+			label: localize('hydra.hiddenAgentsEntry', "Hidden agents…"),
+			detail: localize('hydra.hiddenAgentsEntryHint', "Select to restore a hidden agent to the lists"),
+			hiddenEntry: true,
+		});
+		const picked = await this.quickInput.pick(items, {
+			placeHolder: localize('hydra.pickAgent', "Open an agent"),
+			matchOnDetail: true,
+			onDidTriggerItemButton: async ({ item, removeItem }) => {
+				if (item.saved && await this.hydraAgents.hideSavedAgent(item.saved)) {
+					removeItem();
+				}
+			},
+		});
+		if (!picked) {
+			return;
+		}
+		if (picked.hiddenEntry) {
+			await this.showHiddenAgents();
+		} else if (picked.saved) {
 			await this.openAgent(picked.saved.sessionFile);
+		}
+	}
+
+	/** The saved agents of this workspace's projects, newest first. */
+	private async savedSessions(project?: string): Promise<{ projects: string[]; sessions: Array<SavedSession & { cwd: string }> }> {
+		const projects = project === undefined ? this.openFolders() : [project];
+		const lists = await Promise.all((projects.length > 0 ? projects : [await this.cwd()]).map(async cwd =>
+			(await this.listAgents(cwd).catch((): SavedSession[] => [])).map(saved => ({ ...saved, cwd }))));
+		return { projects, sessions: lists.flat().sort((a, b) => b.modified.localeCompare(a.modified)) };
+	}
+
+	/** List the hidden saved agents; selecting one puts it back on the lists. Restoring never opens the agent. */
+	async showHiddenAgents(project?: string): Promise<void> {
+		const { projects, sessions } = await this.savedSessions(project);
+		const hidden = sessions.filter(s => this.hydraAgents.isHidden(s.sessionFile));
+		if (hidden.length === 0) {
+			await this.quickInput.pick([], { placeHolder: localize('hydra.noHiddenAgents', "No hidden agents") });
+			return;
+		}
+		type HiddenItem = IQuickPickItem & { sessionFile: string };
+		const items: HiddenItem[] = hidden.map(({ cwd, ...saved }): HiddenItem => ({
+			label: agentTitle(saved),
+			description: projects.length > 1 ? basename(cwd) : undefined,
+			sessionFile: saved.sessionFile,
+		}));
+		const picked = await this.quickInput.pick(items, { placeHolder: localize('hydra.hiddenPick', "Hidden agents — select one to show it in the lists again") });
+		if (picked) {
+			this.hydraAgents.restoreAgent(picked.sessionFile);
 		}
 	}
 
@@ -1332,6 +1403,7 @@ export class AgentViewPane extends ViewPane {
 		this.packageStrip.clear();
 		this.turn = 0;
 		this.transcriptStore.clear();
+		this.recentStore.clear();
 		clearNode(this.transcript);
 		this.subagentScheduler.cancel();
 		this.subagentPoll.clear();
@@ -1610,25 +1682,54 @@ export class AgentViewPane extends ViewPane {
 		void this.renderRecentAgents(empty);
 	}
 
-	/** Up to five saved agents under the empty state, so earlier work is one click away. */
+	/** Up to five saved agents under the empty state, so earlier work is one click away. Hidden ones are dropped before the cut, so older work resurfaces. */
 	private async renderRecentAgents(empty: HTMLElement): Promise<void> {
-		const sessions = await this.cwd().then(cwd => this.listAgents(cwd)).catch((): SavedSession[] => []);
-		if (sessions.length === 0 || !empty.isConnected) {
+		const token = ++this.recentRender;
+		const cwd = await this.cwd();
+		const sessions = await this.listAgents(cwd).catch((): SavedSession[] => []);
+		if (sessions.length === 0 || !empty.isConnected || token !== this.recentRender || empty.querySelector('.hydra-recent')) {
 			return;
 		}
+		const liveFiles = this.liveSessionFiles();
+		const visible = visibleSavedSessions(sessions, f => this.hydraAgents.isHidden(f), liveFiles);
 		const section = append(empty, $('.hydra-recent'));
 		append(section, $('h3.hydra-recent-title')).textContent = localize('hydra.recent', "Recent agents");
 		const list = append(section, $('ul.hydra-recent-list'));
-		for (const saved of sessions.slice(0, 5)) {
-			const button = append(append(list, $('li')), $('button.hydra-recent-item', { type: 'button' })) as HTMLButtonElement;
+		for (const saved of visible.slice(0, 5)) {
+			const row = append(list, $('li'));
+			const button = append(row, $('button.hydra-recent-item', { type: 'button' })) as HTMLButtonElement;
 			append(button, $('span.hydra-recent-name')).textContent = agentTitle(saved);
 			append(button, $('span.hydra-recent-when')).textContent = fromNow(new Date(saved.modified), true);
-			this.transcriptStore.add(addDisposableListener(button, EventType.CLICK, () => this.openAgent(saved.sessionFile)));
+			this.recentStore.add(addDisposableListener(button, EventType.CLICK, () => this.openAgent(saved.sessionFile)));
+			// An open agent keeps its place; hiding is for finished work.
+			if (!isOpenSavedSession(saved, liveFiles)) {
+				const hide = append(row, $('button.hydra-recent-hide' + ThemeIcon.asCSSSelector(Codicon.eyeClosed), {
+					type: 'button',
+					title: localize('hydra.hideSaved', "Hide \"{0}\" from the agent lists", agentTitle(saved)),
+					'aria-label': localize('hydra.hideSaved', "Hide \"{0}\" from the agent lists", agentTitle(saved)),
+				})) as HTMLButtonElement;
+				this.recentStore.add(addDisposableListener(hide, EventType.CLICK, () => void this.hydraAgents.hideSavedAgent(saved)));
+			}
 		}
-		if (sessions.length > 5) {
+		if (visible.length > 5) {
 			const more = append(section, $('button.hydra-link', { type: 'button' })) as HTMLButtonElement;
-			more.textContent = localize('hydra.allAgents', "All {0} agents", sessions.length);
-			this.transcriptStore.add(addDisposableListener(more, EventType.CLICK, () => this.showAgents()));
+			more.textContent = localize('hydra.allAgents', "All {0} agents", visible.length);
+			this.recentStore.add(addDisposableListener(more, EventType.CLICK, () => this.showAgents()));
+		}
+		if (visible.length < sessions.length) {
+			const hidden = append(section, $('button.hydra-link', { type: 'button' })) as HTMLButtonElement;
+			hidden.textContent = localize('hydra.hiddenAgents', "Hidden agents ({0})", sessions.length - visible.length);
+			this.recentStore.add(addDisposableListener(hidden, EventType.CLICK, () => this.showHiddenAgents(cwd)));
+		}
+	}
+
+	/** The saved-agent lists changed here or in another window: redraw the recent section when it is on screen. */
+	private refreshRecentList(): void {
+		const empty = this.transcript.querySelector<HTMLElement>('.hydra-empty');
+		if (empty) {
+			this.recentStore.clear();
+			empty.querySelector('.hydra-recent')?.remove();
+			void this.renderRecentAgents(empty);
 		}
 	}
 

@@ -34,7 +34,7 @@ import { IWorkspaceEditingService } from '../../../services/workspaces/common/wo
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { AgentViewPane } from './agentView.js';
 import { shortTitle } from './agentTabs.js';
-import { IHydraAgents } from './hydraAgents.js';
+import { IHydraAgents, isOpenSavedSession } from './hydraAgents.js';
 import { HydraSettings } from './hydra.js';
 import { branchLabel, finishWorktree, projectOf } from './worktrees.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
@@ -280,8 +280,15 @@ export class ProjectsViewPane extends ViewPane {
 			sessions = this.piHost.call('listSessions', { cwd: path }).then(r => r.sessions, (): SavedSession[] => []);
 			this.recent.set(path, sessions);
 		}
-		const live = new Set(agents.map(a => a.sessionFile).filter(f => !!f));
-		const saved = (await sessions).filter(s => !live.has(s.sessionFile)).slice(0, RECENT_PER_PROJECT);
+		const all = await sessions;
+		// Live agents have their own rows and are never hidden; saved history shows what is left, minus what the user hid.
+		const live = new Set<string>();
+		for (const agent of agents) {
+			if (agent.sessionFile) {
+				live.add(agent.sessionFile);
+			}
+		}
+		const saved = all.filter(s => !live.has(s.sessionFile) && (s.open || !this.hydraAgents.isHidden(s.sessionFile))).slice(0, RECENT_PER_PROJECT);
 		if (!children.isConnected) {
 			return;
 		}
@@ -292,8 +299,19 @@ export class ProjectsViewPane extends ViewPane {
 			append(item, $('span.hydra-project-agent-state')).textContent = fromNow(new Date(s.modified), true);
 			item.title = localize('hydra.reopenAgent', "Reopen this saved agent");
 			this.onActivate(item, () => this.openSaved(s.sessionFile));
+			// An open agent keeps its place; hiding is for finished work.
+			if (!isOpenSavedSession(s, live)) {
+				const actions = append(item, $('.hydra-project-actions'));
+				this.action(actions, Codicon.eyeClosed, localize('hydra.hideSaved', "Hide \"{0}\" from the agent lists", shortTitle(s.name || s.firstMessage)), () => this.hydraAgents.hideSavedAgent(s));
+			}
 		}
-		if (agents.length === 0 && saved.length === 0) {
+		const hidden = all.filter(s => !isOpenSavedSession(s, live) && this.hydraAgents.isHidden(s.sessionFile)).length;
+		if (hidden > 0) {
+			const row = append(children, $('li.hydra-project-none'));
+			const restore = append(row, $('button.hydra-project-restore', { type: 'button' }));
+			restore.textContent = localize('hydra.projectHiddenAgents', "Hidden agents ({0})", hidden);
+			this.listStore.add(addDisposableListener(restore, EventType.CLICK, async () => (await this.agentView())?.showHiddenAgents(path)));
+		} else if (agents.length === 0 && saved.length === 0) {
 			const none = append(children, $('li.hydra-project-none'));
 			none.textContent = localize('hydra.noAgentsYet', "No agents yet");
 		}
@@ -310,7 +328,7 @@ export class ProjectsViewPane extends ViewPane {
 	private onActivate(element: HTMLElement, run: () => unknown): void {
 		this.listStore.add(addDisposableListener(element, EventType.CLICK, () => void run()));
 		this.listStore.add(addDisposableListener(element, EventType.KEY_DOWN, (e: KeyboardEvent) => {
-			if (e.key === 'Enter' || e.key === ' ') {
+			if (e.target === element && (e.key === 'Enter' || e.key === ' ')) {
 				e.preventDefault();
 				void run();
 			}

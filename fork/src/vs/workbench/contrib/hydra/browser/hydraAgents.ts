@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
-import { IPiHostService, LiveSession, SessionInfo } from '../../../../platform/hydra/common/piHost.js';
+import { IPiHostService, LiveSession, SavedSession, SessionInfo } from '../../../../platform/hydra/common/piHost.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { projectOf } from './worktrees.js';
@@ -33,6 +33,12 @@ export interface IHydraAgents {
 	/** Takes a project off the list (it comes back while open or while agents run in it). */
 	removeProject(path: string): void;
 	refresh(): Promise<void>;
+	/** Whether the user hid this saved session from the agent lists. */
+	isHidden(sessionFile: string): boolean;
+	/** Hide a saved session from the agent lists. Reversible; the session and its history are untouched. */
+	hideSavedAgent(saved: Pick<SavedSession, 'sessionFile' | 'open'>): Promise<boolean>;
+	/** Put a hidden saved session back on the agent lists. */
+	restoreAgent(sessionFile: string): void;
 	/** The agent this window's agent view shows. */
 	readonly focused: SessionInfo | undefined;
 	readonly onDidChangeFocused: Event<SessionInfo | undefined>;
@@ -40,6 +46,18 @@ export interface IHydraAgents {
 }
 
 const PROJECTS_KEY = 'hydra.projects';
+/** Saved sessions hidden from the agent lists, by sessionFile. */
+const HIDDEN_KEY = 'hydra.agents.hidden';
+
+/** Saved sessions a list shows: the ones the user did not hide, or a hidden one that is live again (opened after being hidden). */
+export function visibleSavedSessions<T extends { readonly sessionFile: string; readonly open?: boolean }>(sessions: readonly T[], isHidden: (sessionFile: string) => boolean, liveFiles: ReadonlySet<string>): T[] {
+	return sessions.filter(s => !isHidden(s.sessionFile) || isOpenSavedSession(s, liveFiles));
+}
+
+/** Whether a saved session is open right now: live in some window, or open in the host. Such an agent never hides. */
+export function isOpenSavedSession<T extends { readonly sessionFile: string; readonly open?: boolean }>(saved: T, liveFiles: ReadonlySet<string>): boolean {
+	return !!saved.open || liveFiles.has(saved.sessionFile);
+}
 
 /** Agent events that change what the list shows (busy, waiting). */
 const STATUS_EVENTS = new Set(['agentStart', 'agentEnd', 'approvalRequest', 'approvalDismiss', 'uiRequest', 'uiDismiss', 'toolEnd', 'subagentToolEnd']);
@@ -56,6 +74,7 @@ class HydraAgents extends Disposable implements IHydraAgents {
 
 	private _agents: LiveSession[] = [];
 	private saved: string[];
+	private hidden: string[];
 	private readonly refreshScheduler = this._register(new RunOnceScheduler(() => void this.refresh(), 150));
 
 	constructor(
@@ -65,8 +84,13 @@ class HydraAgents extends Disposable implements IHydraAgents {
 	) {
 		super();
 		this.saved = this.load();
+		this.hidden = this.loadHidden();
 		this._register(this.storage.onDidChangeValue(StorageScope.APPLICATION, PROJECTS_KEY, this._store)(() => {
 			this.saved = this.load();
+			this._onDidChange.fire();
+		}));
+		this._register(this.storage.onDidChangeValue(StorageScope.APPLICATION, HIDDEN_KEY, this._store)(() => {
+			this.hidden = this.loadHidden();
 			this._onDidChange.fire();
 		}));
 		this._register(this.workspace.onDidChangeWorkspaceFolders(() => this.rememberOpenFolders()));
@@ -114,6 +138,34 @@ class HydraAgents extends Disposable implements IHydraAgents {
 		this.save(this.saved.filter(p => p !== path));
 	}
 
+	isHidden(sessionFile: string): boolean {
+		return this.hidden.includes(sessionFile);
+	}
+
+	async hideSavedAgent({ sessionFile, open }: Pick<SavedSession, 'sessionFile' | 'open'>): Promise<boolean> {
+		if (open || this._agents.some(agent => agent.sessionFile === sessionFile)) {
+			return false;
+		}
+		try {
+			const { agents } = await this.piHost.call('listAgents');
+			if (agents.some(agent => agent.sessionFile === sessionFile) || this._agents.some(agent => agent.sessionFile === sessionFile)) {
+				return false;
+			}
+		} catch {
+			return false; // Don't hide when the host can't confirm the agent is closed.
+		}
+		if (!this.isHidden(sessionFile)) {
+			this.saveHidden([...this.hidden, sessionFile]);
+		}
+		return true;
+	}
+
+	restoreAgent(sessionFile: string): void {
+		if (this.hidden.includes(sessionFile)) {
+			this.saveHidden(this.hidden.filter(f => f !== sessionFile));
+		}
+	}
+
 	async refresh(): Promise<void> {
 		try {
 			const { agents } = await this.piHost.call('listAgents');
@@ -156,6 +208,22 @@ class HydraAgents extends Disposable implements IHydraAgents {
 		this.storage.store(PROJECTS_KEY, JSON.stringify(projects), StorageScope.APPLICATION, StorageTarget.MACHINE);
 		this._onDidChange.fire();
 	}
+
+	private loadHidden(): string[] {
+		try {
+			const value = JSON.parse(this.storage.get(HIDDEN_KEY, StorageScope.APPLICATION, '[]'));
+			return Array.isArray(value) ? value.filter((f): f is string => typeof f === 'string') : [];
+		} catch {
+			return [];
+		}
+	}
+
+	private saveHidden(files: string[]): void {
+		this.hidden = files;
+		this.storage.store(HIDDEN_KEY, JSON.stringify(files), StorageScope.APPLICATION, StorageTarget.MACHINE);
+		this._onDidChange.fire();
+	}
 }
 
 registerSingleton(IHydraAgents, HydraAgents, InstantiationType.Delayed);
+export { HydraAgents };

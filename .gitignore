@@ -4,3 +4,5 @@ dist/
 /vscode/
 .DS_Store
 .smoke/
+
+/VSCode-darwin-arm64/
