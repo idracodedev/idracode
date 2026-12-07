@@ -6,9 +6,11 @@
  * The workbench lists a session's runs from here and shows a child's transcript
  * from its session file, so nothing depends on the extension's live widget text.
  */
+import { randomUUID } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { EventBus } from "@earendil-works/pi-coding-agent";
 import type { SubagentRun, SubagentState, SubagentStep } from "./protocol.js";
 import type { ChildCharge } from "./spend.js";
 
@@ -16,6 +18,31 @@ import type { ChildCharge } from "./spend.js";
 const TEMP_ROOT_ENV = "PI_SUBAGENTS_TEMP_ROOT";
 const RUNS_DIR = "async-subagent-runs";
 const RUN_ID = /^[\w-]{1,128}$/;
+
+export interface ActiveSubagentRun {
+	id: string;
+	dir: string;
+	sessionFile: string;
+}
+
+/** Ask pi-subagents to stop the exact run; its RPC validates ownership and controls the runner. */
+export function requestSubagentStop(events: EventBus, run: ActiveSubagentRun): Promise<boolean> {
+	const requestId = `hydra-budget-${randomUUID()}`;
+	return new Promise((resolve) => {
+		const finish = (accepted: boolean) => {
+			clearTimeout(timer);
+			unsubscribe();
+			resolve(accepted);
+		};
+		const unsubscribe = events.on(`subagents:rpc:v1:reply:${requestId}`, (raw) => {
+			const reply = raw as { version?: number; requestId?: string; method?: string; success?: boolean; data?: { runId?: string } } | undefined;
+			finish(reply?.version === 1 && reply.requestId === requestId && reply.method === "stop" && reply.success === true && reply.data?.runId === run.id);
+		});
+		const timer = setTimeout(() => finish(false), 750);
+		timer.unref();
+		events.emit("subagents:rpc:v1:request", { version: 1, requestId, method: "stop", params: { runId: run.id, dir: run.dir } });
+	});
+}
 
 /** Where run folders may be: the override, or each `pi-subagents-<scope>` in the temp folder. */
 export async function runRoots(env: NodeJS.ProcessEnv = process.env, temp: string = tmpdir()): Promise<string[]> {
@@ -74,6 +101,7 @@ export function toState(value: string | undefined): SubagentState {
 		case "paused":
 		case "waiting":
 			return "paused";
+		case "stopped":
 		case "cancelled":
 		case "canceled":
 		case "aborted":
@@ -142,26 +170,58 @@ export class SubagentRuns {
 	 */
 	async charges(sessionFile: string): Promise<ChildCharge[]> {
 		const charges: ChildCharge[] = [];
-		for (const { id, status } of await this.scan(sessionFile)) {
-			const live = await this.liveCosts(status);
-			(status.steps ?? []).forEach((step, index) => {
-				const cost = typeof step.totalCost?.costUsd === "number" ? step.totalCost.costUsd : live(index);
-				if (!(cost !== undefined && cost > 0)) return;
-				charges.push({
-					asyncRunId: id,
-					...(step.sessionFile ? { sessionFile: step.sessionFile } : {}),
-					...(step.model ? { model: step.model } : {}),
-					cost,
-					at: step.endedAt ?? step.lastActivityAt ?? step.startedAt ?? status.lastUpdate ?? status.startedAt ?? 0,
-				});
-			});
+		for (const { id, status } of await this.scan(sessionFile)) charges.push(...(await this.runCharges(id, status)));
+		return charges;
+	}
+
+	/**
+	 * What every run's steps cost, grouped by the session file that started the
+	 * run: one walk of the run folders for all parents at once, so many
+	 * sessions' charges cost one scan, not one each.
+	 */
+	async chargesBySession(ownsSession: (file: string) => boolean): Promise<Map<string, ChildCharge[]>> {
+		const charges = new Map<string, ChildCharge[]>();
+		for (const { id, status } of await this.scan()) {
+			if (!status.sessionId || !ownsSession(status.sessionId)) continue;
+			const run = await this.runCharges(id, status);
+			if (!run.length) continue;
+			const own = charges.get(status.sessionId) ?? [];
+			own.push(...run);
+			charges.set(status.sessionId, own);
 		}
 		return charges;
 	}
 
-	/** The run folders of runs `sessionFile` started. */
-	private async scan(sessionFile: string): Promise<{ id: string; status: StatusFile }[]> {
-		const found: { id: string; status: StatusFile }[] = [];
+	/** The charges of one run's steps: its final costs, or what its session files show so far. */
+	private async runCharges(id: string, status: StatusFile): Promise<ChildCharge[]> {
+		const charges: ChildCharge[] = [];
+		const live = await this.liveCosts(status);
+		(status.steps ?? []).forEach((step, index) => {
+			const cost = typeof step.totalCost?.costUsd === "number" ? step.totalCost.costUsd : live(index);
+			if (!(cost !== undefined && cost > 0)) return;
+			charges.push({
+				asyncRunId: id,
+				...(step.sessionFile ? { sessionFile: step.sessionFile } : {}),
+				...(step.model ? { model: step.model } : {}),
+				cost,
+				at: step.endedAt ?? step.lastActivityAt ?? step.startedAt ?? status.lastUpdate ?? status.startedAt ?? 0,
+			});
+		});
+		return charges;
+	}
+
+	/** Only runs that can still spend in the given open sessions. */
+	async activeRuns(sessionFiles: ReadonlySet<string>): Promise<ActiveSubagentRun[]> {
+		const runs: ActiveSubagentRun[] = [];
+		for (const { id, dir, status } of await this.scan(sessionFiles)) {
+			const state = toState(status.state);
+			if (status.sessionId && status.state && (state === "running" || state === "queued")) runs.push({ id, dir, sessionFile: status.sessionId });
+		}
+		return runs;
+	}
+
+	private async scan(sessionFiles?: string | ReadonlySet<string>): Promise<{ id: string; dir: string; status: StatusFile }[]> {
+		const found: { id: string; dir: string; status: StatusFile }[] = [];
 		const seen = new Set<string>();
 		for (const root of await this.roots()) {
 			let ids: string[];
@@ -172,10 +232,14 @@ export class SubagentRuns {
 			}
 			for (const id of ids) {
 				if (!RUN_ID.test(id)) continue;
-				const path = join(root, id, "status.json");
+				const dir = join(root, id);
+				const path = join(dir, "status.json");
 				seen.add(path);
 				const status = await this.read(path);
-				if (status?.sessionId === sessionFile) found.push({ id, status });
+				const owner = status?.sessionId;
+				if (status && owner && (!sessionFiles || (typeof sessionFiles === "string" ? owner === sessionFiles : sessionFiles.has(owner)))) {
+					found.push({ id, dir, status });
+				}
 			}
 		}
 		for (const path of this.cache.keys()) {

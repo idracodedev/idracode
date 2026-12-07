@@ -627,13 +627,17 @@ export class AgentViewPane extends ViewPane {
 	private appendSpendLimit(hit: SpendLimitHit): void {
 		const spent = formatCost(hit.spent);
 		const limit = formatLimit(hit.limit);
-		const message = hit.scope === 'agent'
-			? hit.stopped
-				? localize('hydra.spendAgentStopped', "Stopped: this agent has spent {0}, over its {1} limit.", spent, limit)
-				: localize('hydra.spendAgentBlocked', "Not sent: this agent has spent {0} of its {1} limit.", spent, limit)
-			: hit.stopped
-				? localize('hydra.spendDayStopped', "Stopped: agents have spent {0} today, over the daily {1} limit.", spent, limit)
-				: localize('hydra.spendDayBlocked', "Not sent: agents have spent {0} today, reaching the daily {1} limit.", spent, limit);
+		const message = hit.background
+			? hit.scope === 'agent'
+				? localize('hydra.spendAgentBackground', "Stopping background subagents: this agent has spent {0}, reaching its {1} limit.", spent, limit)
+				: localize('hydra.spendDayBackground', "Stopping background subagents: agents have spent {0} today, reaching the daily {1} limit.", spent, limit)
+			: hit.scope === 'agent'
+				? hit.stopped
+					? localize('hydra.spendAgentStopped', "Stopped: this agent has spent {0}, over its {1} limit.", spent, limit)
+					: localize('hydra.spendAgentBlocked', "Not sent: this agent has spent {0} of its {1} limit.", spent, limit)
+				: hit.stopped
+					? localize('hydra.spendDayStopped', "Stopped: agents have spent {0} today, over the daily {1} limit.", spent, limit)
+					: localize('hydra.spendDayBlocked', "Not sent: agents have spent {0} today, reaching the daily {1} limit.", spent, limit);
 		const row = append(this.transcript, $('.hydra-error.hydra-spend-limit', { role: 'alert' }));
 		append(row, $('span')).textContent = message;
 		const session = this.session;
@@ -1628,7 +1632,9 @@ export class AgentViewPane extends ViewPane {
 				break;
 			}
 			case 'spendLimit':
-				this.spendStopped = event.stopped;
+				if (!event.background) {
+					this.spendStopped = event.stopped;
+				}
 				this.appendSpendLimit(event);
 				this.usageScheduler?.schedule(0);
 				break;

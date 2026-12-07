@@ -160,25 +160,29 @@ export interface OpenSpend {
 
 /**
  * Spend across pi's saved sessions, so agents run from the terminal count
- * too. Each file is read once and again only when it changes, keeping just
- * what costs need.
+ * too, along with what closed sessions' unawaited background runs cost. Each
+ * file is read once and again only when it changes, keeping just what costs
+ * need.
  */
 export class SavedSpend {
 	private readonly files = new Map<string, { mtimeMs: number; size: number; cwd?: string; entries: CostEntry[] }>();
 
 	constructor(private readonly sessionsDir: string) {}
 
-	/** Everything billed today, subagents included. */
-	async today(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>): Promise<number> {
+	/** Everything billed today, subagents included, and closed sessions' unawaited background runs too. */
+	async today(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>, background: ReadonlyMap<string, readonly ChildCharge[]> = new Map()): Promise<number> {
 		const day = startOfToday();
 		let total = 0;
 		for (const s of open) total += billedCost(s.entries, subscriptions, day);
-		for (const f of await this.read(open, day)) total += billedCost(f.entries, subscriptions, day);
+		for (const f of await this.read(open, day, background)) total += billedCost(f.entries, subscriptions, day);
 		return total;
 	}
 
-	/** Spend per folder sessions ran in; `group` maps a folder to the key it counts under (its project). */
-	async byFolder(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>, group: (cwd: string) => string = (c) => c): Promise<Map<string, Spend>> {
+	/**
+	 * Spend per folder sessions ran in; `group` maps a folder to the key it counts under (its project).
+	 * `background` holds what closed parents' unawaited runs cost, by their session file.
+	 */
+	async byFolder(open: readonly OpenSpend[], subscriptions: ReadonlySet<string>, group: (cwd: string) => string = (c) => c, background: ReadonlyMap<string, readonly ChildCharge[]> = new Map()): Promise<Map<string, Spend>> {
 		const day = startOfToday();
 		const spend = new Map<string, Spend>();
 		const count = (cwd: string | undefined, entries: readonly unknown[]) => {
@@ -187,15 +191,15 @@ export class SavedSpend {
 			spend.set(key, add(spend.get(key) ?? NO_SPEND, spendOf(entries, subscriptions, day)));
 		};
 		for (const s of open) count(s.cwd, s.entries);
-		for (const f of await this.read(open, 0)) count(f.cwd, f.entries);
+		for (const f of await this.read(open, 0, background)) count(f.cwd, f.entries);
 		return spend;
 	}
 
-	/** The saved sessions changed since `since`, other than the open ones. */
-	private async read(open: readonly OpenSpend[], since: number): Promise<{ cwd?: string; entries: CostEntry[] }[]> {
+	/** The closed saved sessions that changed or whose children charged since `since`. */
+	private async read(open: readonly OpenSpend[], since: number, background: ReadonlyMap<string, readonly ChildCharge[]>): Promise<{ cwd?: string; entries: readonly unknown[] }[]> {
 		const skip = new Set(open.map((s) => s.file).filter((f): f is string => !!f));
-		const found: { cwd?: string; entries: CostEntry[] }[] = [];
-		const seen = new Set<string>();
+		const found: { cwd?: string; entries: readonly unknown[] }[] = [];
+		const saved = new Set<string>();
 		const dirs = await readdir(this.sessionsDir, { withFileTypes: true }).catch(() => []);
 		for (const dir of dirs) {
 			if (!dir.isDirectory()) continue;
@@ -203,19 +207,22 @@ export class SavedSpend {
 			for (const name of await readdir(path).catch(() => [] as string[])) {
 				if (!name.endsWith(".jsonl")) continue;
 				const file = join(path, name);
-				seen.add(file);
+				saved.add(file);
 				if (skip.has(file)) continue;
 				const info = await stat(file).catch(() => undefined);
-				if (!info || info.mtimeMs < since) continue;
+				const charges = background.get(file);
+				// A child can spend today even if the parent file hasn't changed today.
+				// Read that parent too so any saved wait result can deduplicate the charge.
+				if (!info?.isFile() || (info.mtimeMs < since && !charges?.some((charge) => charge.at >= since))) continue;
 				let cached = this.files.get(file);
 				if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
 					cached = { mtimeMs: info.mtimeMs, size: info.size, ...(await readCostEntries(file)) };
 					this.files.set(file, cached);
 				}
-				found.push(cached);
+				found.push(charges?.length ? { cwd: cached.cwd, entries: withBackground(cached.entries, charges) } : cached);
 			}
 		}
-		for (const file of this.files.keys()) if (!seen.has(file)) this.files.delete(file);
+		for (const file of this.files.keys()) if (!saved.has(file)) this.files.delete(file);
 		return found;
 	}
 }

@@ -29,8 +29,8 @@ import {
 } from "./permissions.js";
 import { ShadowRepo } from "./shadow.js";
 import { readableError } from "./errors.js";
-import { billedCost, type OpenSpend, SavedSpend, subagentCost, withBackground } from "./spend.js";
-import { SubagentRuns, sessionMessages } from "./subagents.js";
+import { billedCost, type ChildCharge, type OpenSpend, SavedSpend, subagentCost, withBackground } from "./spend.js";
+import { type ActiveSubagentRun, requestSubagentStop, SubagentRuns, sessionMessages } from "./subagents.js";
 import { registerWorktreeTools } from "./worktreeTools.js";
 import { git, isInside, Worktrees } from "./worktrees.js";
 import {
@@ -40,6 +40,7 @@ import {
 	createAgentSession,
 	DefaultPackageManager,
 	DefaultResourceLoader,
+	type EventBus,
 	type ExtensionAPI,
 	type ExtensionUIContext,
 	type InlineExtension,
@@ -116,6 +117,16 @@ export interface PiHostOptions {
 
 type Send = (message: HostMessage) => void;
 
+type OpenAgent = {
+	session: AgentSession;
+	unsubscribe: () => void;
+	gate?: { dispose(): void };
+	stopSubagent(run: ActiveSubagentRun): Promise<boolean>;
+};
+
+// Child usage is persisted after model replies. The parent need not be streaming or attached to a view.
+const BACKGROUND_SPEND_POLL_MS = 1_000;
+
 /** Providers Hydra does not offer: GitHub Copilot is the editor Hydra replaces. */
 const HIDDEN_PROVIDERS = new Set(["github-copilot"]);
 
@@ -126,7 +137,7 @@ const HIDDEN_PROVIDERS = new Set(["github-copilot"]);
 export class PiHost {
 	private readonly agentDir: string;
 	private readonly runtime: Promise<ModelRuntime>;
-	private readonly sessions = new Map<string, { session: AgentSession; unsubscribe: () => void; gate?: { dispose(): void } }>();
+	private readonly sessions = new Map<string, OpenAgent>();
 	private readonly subagentRuns = new SubagentRuns();
 	/** Gates the tool calls of every session's subagents (see childGate.ts). */
 	private readonly childGate: ChildGateServer;
@@ -171,6 +182,11 @@ export class PiHost {
 	private readonly extraAllowance = new Map<string, number>();
 	/** Agents stopped for going over a limit, so it is said once per run. */
 	private readonly spendStopped = new Set<string>();
+	private backgroundSpendTimer?: ReturnType<typeof setInterval>;
+	private checkingBackgroundSpend = false;
+	private disposing = false;
+	/** Suppress duplicate accepted stops and repeat warnings while the run is still active. */
+	private readonly backgroundStopStatus = new Map<string, "accepted" | "failed">();
 	private savedSpendReader: SavedSpend | undefined;
 	private get savedSpend(): SavedSpend {
 		return (this.savedSpendReader ??= new SavedSpend(join(this.agentDir, "sessions")));
@@ -217,6 +233,8 @@ export class PiHost {
 	}
 
 	async dispose(): Promise<void> {
+		this.disposing = true;
+		this.updateBackgroundSpendTimer();
 		for (const login of this.logins.values()) login.cancel();
 		for (const abort of this.completions.values()) abort.abort();
 		for (const id of [...this.sessions.keys()]) {
@@ -392,6 +410,7 @@ export class PiHost {
 
 			case "setSpendLimits":
 				this.spendLimits = request.params;
+				this.updateBackgroundSpendTimer();
 				return {};
 
 			case "allowMoreSpend": {
@@ -699,6 +718,7 @@ export class PiHost {
 	private async startSession(cwd: string, sessionManager: SessionManager, model: Model<any>): Promise<AgentSession> {
 		// The session id is known only once pi made the session; snapshots are taken during prompts, after that.
 		let sessionId = "";
+		let extensionEvents: EventBus | undefined;
 		const send = (data: HydraAgentEvent) => this.send({ event: "session", sessionId, data });
 		const shadow = this.shadowFor(cwd);
 		const extensions: InlineExtension[] = [
@@ -715,12 +735,14 @@ export class PiHost {
 			{
 				name: "hydra-tools",
 				hidden: true,
-				factory: (pi) =>
+				factory: (pi) => {
+					extensionEvents = pi.events;
 					trackTools(pi, {
 						shadow,
 						send,
 						approve: (toolCallId, toolName, input, signal) => this.permit(sessionId, cwd, toolCallId, toolName, input, signal),
-					}),
+					});
+				},
 			},
 		];
 		extensions.push({ name: "hydra-ask-user", hidden: true, factory: (pi) => registerAskUser(pi) });
@@ -779,7 +801,11 @@ export class PiHost {
 			}
 			if (event.type === "agent_end") this.spendStopped.delete(session.sessionId);
 		});
-		const entry: { session: AgentSession; unsubscribe: () => void; gate?: { dispose(): void } } = { session, unsubscribe };
+		const entry: OpenAgent = {
+			session,
+			unsubscribe,
+			stopSubagent: async (run) => extensionEvents ? requestSubagentStop(extensionEvents, run) : false,
+		};
 		this.sessions.set(sessionId, entry);
 		this.send({ event: "agents" });
 		// Before extensions bind: a package could start a subagent from session_start.
@@ -800,6 +826,7 @@ export class PiHost {
 			uiContext: agentViewUi,
 			onError: (err) => send({ type: "uiNotify", level: "error", message: `${basename(err.extensionPath)}: ${err.error}` }),
 		});
+		this.updateBackgroundSpendTimer();
 		return session;
 	}
 
@@ -1174,36 +1201,46 @@ export class PiHost {
 		if (!(perAgent && perAgent > 0) && !(perDay && perDay > 0)) return {};
 		const subs = await this.subscriptions();
 		const limits: NonNullable<SessionUsage["limits"]> = {};
+		const background = perDay && perDay > 0 ? await this.backgroundCharges() : undefined;
 		if (perAgent && perAgent > 0) {
-			const spent = billedCost(await this.costEntries(session), subs);
+			const spent = billedCost(await this.costEntries(session, background), subs);
 			limits.agent = { spent, limit: perAgent + (this.extraAllowance.get(session.sessionId) ?? 0) };
 		}
-		if (perDay && perDay > 0) {
-			limits.day = { spent: await this.savedSpend.today(await this.openSpend(), subs), limit: perDay };
+		if (background && perDay && perDay > 0) {
+			limits.day = { spent: await this.savedSpend.today(this.openSpend(background), subs, background), limit: perDay };
 		}
 		return limits;
 	}
 
 	/** A session's entries with what its background subagents cost, waited for or not. */
-	private async costEntries(session: AgentSession): Promise<unknown[]> {
+	private async costEntries(session: AgentSession, background?: ReadonlyMap<string, readonly ChildCharge[]>): Promise<unknown[]> {
 		const entries = session.sessionManager.getEntries();
 		const file = session.sessionFile;
-		return withBackground(entries, file ? await this.subagentRuns.charges(file) : []);
+		return withBackground(entries, file ? (background ? background.get(file) ?? [] : await this.subagentRuns.charges(file)) : []);
 	}
 
-	private async openSpend(): Promise<OpenSpend[]> {
-		return Promise.all(
-			[...this.sessions.values()].map(async ({ session: s }) => ({
-				file: s.sessionManager.getSessionFile(),
-				cwd: s.sessionManager.getCwd(),
-				entries: await this.costEntries(s),
-			})),
-		);
+	/** One snapshot for both open and closed parents; don't read children of other hosts' unsaved sessions. */
+	private backgroundCharges(): Promise<Map<string, ChildCharge[]>> {
+		const sessionRoot = join(this.agentDir, "sessions");
+		const open = new Set([...this.sessions.values()].map(({ session }) => session.sessionFile));
+		return this.subagentRuns.chargesBySession((file) => open.has(file) || (file.endsWith(".jsonl") && isInside(sessionRoot, file)));
 	}
 
-	/** What agents spent per project, worktrees included, from every saved session. */
+	private openSpend(background: ReadonlyMap<string, readonly ChildCharge[]>): OpenSpend[] {
+		return [...this.sessions.values()].map(({ session }) => {
+			const file = session.sessionFile;
+			return {
+				file,
+				cwd: session.sessionManager.getCwd(),
+				entries: withBackground(session.sessionManager.getEntries(), file ? background.get(file) ?? [] : []),
+			};
+		});
+	}
+
+	/** What agents spent per project, worktrees included, from every saved session and closed sessions' unawaited background runs. */
 	private async projectSpend(): Promise<HostResults["projectSpend"]> {
-		const spend = await this.savedSpend.byFolder(await this.openSpend(), await this.subscriptions(), (cwd) => this.worktrees.projectOf(cwd));
+		const background = await this.backgroundCharges();
+		const spend = await this.savedSpend.byFolder(this.openSpend(background), await this.subscriptions(), (cwd) => this.worktrees.projectOf(cwd), background);
 		return { projects: [...spend].map(([cwd, s]) => ({ cwd, ...s })).filter((p) => p.listTotal > 0) };
 	}
 
@@ -1228,7 +1265,71 @@ export class PiHost {
 		await session.abort();
 	}
 
-	/** Saved sessions for a project, newest first. Sessions without a message are left out. */
+	private updateBackgroundSpendTimer(): void {
+		const { perAgent = 0, perDay = 0 } = this.spendLimits;
+		if (this.disposing || !(perAgent > 0 || perDay > 0) || ![...this.sessions.values()].some(({ session }) => session.sessionFile)) {
+			clearInterval(this.backgroundSpendTimer);
+			this.backgroundSpendTimer = undefined;
+			return;
+		}
+		this.backgroundSpendTimer ??= setInterval(() => {
+			if (this.checkingBackgroundSpend) return;
+			this.checkingBackgroundSpend = true;
+			void this.enforceBackgroundSpend().catch(() => undefined).finally(() => { this.checkingBackgroundSpend = false; });
+		}, BACKGROUND_SPEND_POLL_MS).unref();
+	}
+
+	private async enforceBackgroundSpend(): Promise<void> {
+		const limits = this.spendLimits;
+		const { perAgent = 0, perDay = 0 } = limits;
+		const owners = new Map<string, OpenAgent>();
+		for (const entry of this.sessions.values()) {
+			if (entry.session.sessionFile) owners.set(entry.session.sessionFile, entry);
+		}
+		const active = await this.subagentRuns.activeRuns(new Set(owners.keys()));
+		const dirs = new Set(active.map((run) => run.dir));
+		for (const dir of this.backgroundStopStatus.keys()) if (!dirs.has(dir)) this.backgroundStopStatus.delete(dir);
+		const pending = new Map<string, ActiveSubagentRun[]>();
+		for (const run of active) {
+			if (this.backgroundStopStatus.get(run.dir) === "accepted") continue;
+			const runs = pending.get(run.sessionFile) ?? [];
+			runs.push(run);
+			pending.set(run.sessionFile, runs);
+		}
+		if (pending.size === 0) return;
+
+		const subs = await this.subscriptions();
+		const background = perDay > 0 ? await this.backgroundCharges() : undefined;
+		const open = background ? this.openSpend(background) : [];
+		const daySpent = background ? await this.savedSpend.today(open, subs, background) : 0;
+		const entriesByFile = new Map(open.map((s) => [s.file, s.entries]));
+		await Promise.all([...pending].map(async ([file, runs]) => {
+			const owner = owners.get(file)!;
+			const { session } = owner;
+			const sessionId = session.sessionId;
+			const spent = perAgent > 0 ? billedCost(entriesByFile.get(file) ?? await this.costEntries(session), subs) : 0;
+			const limit = perAgent + (this.extraAllowance.get(sessionId) ?? 0);
+			const hit = perAgent > 0 && spent >= limit ? { scope: "agent" as const, spent, limit }
+				: perDay > 0 && daySpent >= perDay ? { scope: "day" as const, spent: daySpent, limit: perDay }
+				: undefined;
+			const stillOpen = () => !this.disposing && this.sessions.get(sessionId) === owner;
+			if (!hit || !stillOpen() || this.spendLimits !== limits) return;
+			const stops = await Promise.all(runs.map(async (run) => {
+				const accepted = await owner.stopSubagent(run).catch(() => false);
+				if (!stillOpen()) return false;
+				if (!accepted && !this.backgroundStopStatus.has(run.dir)) {
+					this.send({ event: "session", sessionId, data: { type: "uiNotify", level: "warning", message: `Spending limit reached, but pi-subagents did not confirm the stop request for ${run.id}. Idra will retry.` } });
+				}
+				this.backgroundStopStatus.set(run.dir, accepted ? "accepted" : "failed");
+				return accepted;
+			}));
+			if (stillOpen() && stops.some(Boolean)) {
+				this.send({ event: "session", sessionId, data: { type: "spendLimit", ...hit, stopped: true, background: true } });
+			}
+		}));
+	}
+
+	/** One of the open agents, with the state shown in the workbench. */
 	private liveSession(session: AgentSession): LiveSession {
 		const sessionId = session.sessionId;
 		const waiting = [...this.approvals.values(), ...this.uiRequests.values()].filter((p) => p.sessionId === sessionId).length;
@@ -1424,6 +1525,7 @@ export class PiHost {
 		this.declineApprovals(sessionId);
 		this.dismissUi(sessionId);
 		this.sessions.delete(sessionId);
+		this.updateBackgroundSpendTimer();
 		this.agentViewUis.delete(sessionId);
 		this.sentPrompts.delete(sessionId);
 		this.lastRequests.delete(sessionId);

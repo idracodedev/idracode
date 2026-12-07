@@ -508,12 +508,14 @@ export interface SpendLimits {
 	perDay?: number;
 }
 
-/** A limit was reached. `stopped`: a working agent was stopped (otherwise a message was refused). */
+/** A limit was reached. `stopped`: work was stopped or a stop was requested (otherwise a message was refused). */
 export interface SpendLimitHit {
 	scope: "agent" | "day";
 	spent: number;
 	limit: number;
 	stopped: boolean;
+	/** pi-subagents accepted a request to stop background runs. */
+	background?: true;
 }
 
 export type HostMethod = HostRequest["method"];

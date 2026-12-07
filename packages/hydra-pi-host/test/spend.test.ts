@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { billedCost, SavedSpend, startOfToday, subagentCost, withBackground } from "../src/spend.js";
+import { billedCost, type ChildCharge, SavedSpend, startOfToday, subagentCost, withBackground } from "../src/spend.js";
 
 const reply = (cost: number, provider = "anthropic", timestamp = Date.now()) => ({
 	type: "message",
@@ -114,5 +114,60 @@ describe("spend", () => {
 		const spend = await new SavedSpend(root).byFolder(open, new Set(["openai-codex"]), (cwd) => (cwd.startsWith("/wt") ? "/p" : cwd));
 		expect(spend.get("/p")).toEqual({ today: 1.5, total: 3.5, listToday: 1.5, listTotal: 7.5 });
 		expect(spend.get("/q")).toEqual({ today: 0.25, total: 0.25, listToday: 0.25, listTotal: 0.25 });
+	});
+
+	it("counts a closed parent's unawaited background run, even when the parent file is older than today", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hydra-spend-"));
+		const line = (o: unknown) => JSON.stringify(o) + "\n";
+		mkdirSync(join(root, "--p--"));
+		mkdirSync(join(root, "--q--"));
+		writeFileSync(join(root, "--p--", "p.jsonl"), line({ type: "session", cwd: "/p" }) + line(reply(1, "anthropic", startOfToday() - 1500)));
+		writeFileSync(join(root, "--q--", "q.jsonl"), line({ type: "session", cwd: "/q" }) + line(reply(1, "openai-codex", startOfToday() - 2000)));
+		const yesterday = new Date(startOfToday() - 1000);
+		utimesSync(join(root, "--p--", "p.jsonl"), yesterday, yesterday);
+		utimesSync(join(root, "--q--", "q.jsonl"), yesterday, yesterday);
+		const now = Date.now();
+		const background = new Map<string, ChildCharge[]>([
+			// Today's unawaited spend under yesterday's parent file, and an older charge that is not today's.
+			[join(root, "--p--", "p.jsonl"), [{ asyncRunId: "r1", model: "anthropic/claude", cost: 0.5, at: now }, { asyncRunId: "r2", model: "anthropic/claude", cost: 2, at: startOfToday() - 500 }]],
+			// A subscription-model charge, and one whose parent has no saved session here.
+			[join(root, "--q--", "q.jsonl"), [{ asyncRunId: "r3", model: "openai-codex/gpt-6", cost: 3, at: now }]],
+			[join(root, "--q--", "gone.jsonl"), [{ asyncRunId: "r4", model: "anthropic/claude", cost: 9, at: now }]],
+		]);
+		const subs = new Set(["openai-codex"]);
+		const spend = new SavedSpend(root);
+		// Today: only the saved parent's charge from today; the subscription charge and the unattributable one are left out.
+		expect(await spend.today([], subs, background)).toBe(0.5);
+		const folders = await spend.byFolder([], subs, (cwd) => cwd, background);
+		expect(folders.get("/p")).toEqual({ today: 0.5, total: 3.5, listToday: 0.5, listTotal: 3.5 });
+		expect(folders.get("/q")).toEqual({ today: 0, total: 0, listToday: 3, listTotal: 4 });
+	});
+
+	it("counts background charges once across open, closed and waited-for runs", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hydra-spend-"));
+		const line = (o: unknown) => JSON.stringify(o) + "\n";
+		mkdirSync(join(root, "--p--"));
+		const file = join(root, "--p--", "p.jsonl");
+		// A closed parent that waited for run "w"; its unawaited run "u" is only in the charges.
+		writeFileSync(file, line({ type: "session", cwd: "/p" })
+			+ line({
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolName: "subagent",
+					timestamp: Date.now(),
+					details: { mode: "single", completions: [{ runId: "w", results: [{ runId: "w", model: "anthropic/claude", usage: { cost: 2 } }] }] },
+				},
+			}));
+		const background = new Map<string, ChildCharge[]>([
+			[file, [
+				{ asyncRunId: "w", model: "anthropic/claude", cost: 2, at: Date.now() },
+				{ asyncRunId: "u", model: "anthropic/claude", cost: 0.5, at: Date.now() },
+			]],
+		]);
+		expect(await new SavedSpend(root).today([], new Set(), background)).toBe(2.5);
+		// The same session open again: its own entries already carry the charges, and the saved file is skipped.
+		const open = [{ file, cwd: "/p", entries: withBackground([reply(1)], [{ asyncRunId: "u", model: "anthropic/claude", cost: 0.5, at: Date.now() }]) }];
+		expect(await new SavedSpend(root).today(open, new Set(), background)).toBe(1.5);
 	});
 });
