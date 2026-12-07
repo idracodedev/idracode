@@ -8,12 +8,13 @@ const download = getDownload();
 <Site title="Download Idra Code" description="Get the Idra Code Apple silicon preview or build the editor from source.">
   <article class="guide frame">
     <h1>Download Idra Code</h1>
-    <p class="lede">Developer preview for Apple silicon Macs.</p>
+    <p class="lede">Developer preview for Apple silicon Macs (M1 or later).</p>
     {download ? (
       <div class="download-file">
         <a class="button" href={download.url}>Download for Mac</a>
         <p>ZIP archive{download.size ? ` · ${download.size} MiB` : ''}
           {download.checksumUrl && <> · <a href={download.checksumUrl}>SHA-256 checksum</a></>}
+          {' · '}<a href={project.releasesUrl}>Release notes</a>
         </p>
       </div>
     ) : (
@@ -22,10 +23,18 @@ const download = getDownload();
     {download && (
       <section>
         <h2>Install the preview</h2>
-        <p>Unzip the archive and move the application to Applications.</p>
-        {download.local && <p>The local build appears as Hydra Code in Finder. Apple hasn’t notarized it, so macOS may block it on first launch.</p>}
+        <ol>
+          <li>Unzip the archive and drag Idra Code to Applications. Replace the old copy if you are updating.</li>
+          <li>Apple hasn’t notarized the preview yet, so macOS blocks the first launch. Open Idra once, then go to System Settings › Privacy &amp; Security and click <strong>Open Anyway</strong>.</li>
+        </ol>
+        {download.checksumUrl && <p>To check the download, save the checksum file next to the ZIP and run <code>shasum -a 256 -c SHA256SUMS.txt</code>.</p>}
+        <p>This is an alpha. Expect rough edges. Idra doesn’t update itself yet, so check the <a href={project.releasesUrl}>releases page</a> for new versions.</p>
       </section>
     )}
+    <section>
+      <h2>Next</h2>
+      <p>Connect a provider and review your first agent edit with the <a href={project.docs.gettingStarted}>getting started guide</a>. If something goes wrong, see <a href={project.docs.troubleshooting}>troubleshooting</a> or <a href={project.issuesUrl}>report an issue</a>.</p>
+    </section>
     <a class="text-link" href={project.sourceUrl}>Project on GitHub</a>
   </article>
 </Site>

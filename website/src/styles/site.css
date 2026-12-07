@@ -29,7 +29,8 @@ h2 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); letter-spacing: -.035em; }
 .site-header nav, .site-footer nav { display: flex; align-items: center; gap: clamp(12px, 2.7vw, 32px); }
 .site-header nav a, .site-footer nav a { font-size: .875rem; text-decoration: none; }
 .site-header nav a:hover, .site-footer nav a:hover { text-decoration: underline; }
-.site-footer { min-height: 84px; border-top: 1px solid var(--line); color: var(--muted); }
+.site-footer nav { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+.site-footer { min-height: 84px; padding-block: 16px; border-top: 1px solid var(--line); color: var(--muted); }
 
 .hero { background: #1b1b1e; color: #f7f6f2; overflow: hidden; }
 .hero-inner {
@@ -95,6 +96,15 @@ h2 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); letter-spacing: -.035em; }
 .details ul { margin: 12px 0 0; padding: 0; list-style: none; }
 .details li + li { margin-top: 6px; }
 
+.features { padding-block: 0 clamp(48px, 7vw, 96px); }
+.features ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 48px); margin: 24px 0 0; padding: 0; list-style: none; }
+.features li { border-top: 1px solid var(--line); padding-top: 16px; }
+.features h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.features h3 a { text-decoration: none; }
+.features h3 a:hover { text-decoration: underline; }
+.features p { margin-top: 8px; color: var(--muted); }
+kbd { font: inherit; font-size: .85em; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }
+
 .guide { padding-block: clamp(48px, 7vw, 96px); max-width: 740px; }
 .guide h1 { margin-bottom: 20px; font-size: clamp(2.4rem, 6vw, 4.25rem); }
 .guide .lede { color: var(--muted); font-size: 1.125rem; }
@@ -106,6 +116,7 @@ h2 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); letter-spacing: -.035em; }
 
 @media (max-width: 800px) {
   .hero-inner, .details { grid-template-columns: 1fr; }
+  .features ul { grid-template-columns: 1fr; }
   .hero h1 { max-width: 15ch; }
   .hero-copy p { max-width: 49ch; }
   .details aside { border-left: 0; border-top: 1px solid var(--line); padding: 20px 0 0; }

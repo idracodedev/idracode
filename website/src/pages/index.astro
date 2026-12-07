@@ -35,7 +35,7 @@ const download = getDownload();
   <div class="details frame">
     <section aria-labelledby="workflow">
       <h2 id="workflow">Use the Pi setup you have</h2>
-      <p>Idra is a free, MIT-licensed editor built on Code-OSS. Reopen local Pi sessions, use your existing Pi credentials, and manage Pi packages from the editor. Hosted model requests use your chosen provider and follow its billing and data policies.</p>
+      <p>Idra is a free, MIT-licensed editor built on Code-OSS. Reopen local Pi sessions, use your existing Pi credentials, and manage Pi packages from the editor. Sessions you start in Idra resume in the terminal with <code>pi --resume</code>. Hosted model requests use your chosen provider and follow its billing and data policies.</p>
       <p>For a bigger change, give the agent its own Git worktree. If you want to go back to an earlier turn, restore the files from a checkpoint and keep the conversation open.</p>
     </section>
     <aside aria-labelledby="preview-title">
@@ -44,10 +44,42 @@ const download = getDownload();
       <ul>
         <li><a href="/download/">Downloads</a></li>
         <li><a href="/preview/">Build guide</a></li>
+        <li><a href={project.docs.home}>User guide</a></li>
+        <li><a href={project.releasesUrl}>Release notes</a></li>
         <li><a href={project.sourceUrl}>Project on GitHub</a></li>
       </ul>
     </aside>
   </div>
+
+  <section class="features frame" aria-labelledby="features">
+    <h2 id="features">What’s in the preview</h2>
+    <ul>
+      <li>
+        <h3><a href={project.docs.reviewing}>Review every change</a></h3>
+        <p>Keep or undo single hunks, whole files, or everything. Changes from shell commands are tracked too, and you can restore files to before any message.</p>
+      </li>
+      <li>
+        <h3><a href={project.docs.worktrees}>A worktree per agent</a></h3>
+        <p>Let an agent work on its own branch outside your checkout. Merge it, keep the branch, push it for a pull request, or discard it.</p>
+      </li>
+      <li>
+        <h3><a href={project.docs.permissions}>You decide what runs</a></h3>
+        <p>Choose read only, ask first, auto or full access. In auto mode a reviewer model runs harmless commands and asks you about the rest.</p>
+      </li>
+      <li>
+        <h3><a href={project.docs.permissions}>Subagents and spending</a></h3>
+        <p>Follow background subagents in a sidebar with their transcripts and costs. Set spending limits per agent and per day.</p>
+      </li>
+      <li>
+        <h3><a href={project.docs.editor}>Inline edits and autocomplete</a></h3>
+        <p>Rewrite a selection with <kbd>Cmd</kbd>+<kbd>K</kbd> and get suggestions as you type, each with a model you pick.</p>
+      </li>
+      <li>
+        <h3><a href={project.docs.editor}>See the harness</a></h3>
+        <p>Inspect the system prompt, context files, tools and the last request the agent sent. Bring your settings over from VS Code or Cursor.</p>
+      </li>
+    </ul>
+  </section>
 </Site>
 
 <script>
