@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put Hydra on top of the ./vscode checkout:
-#   1. copy the overlay (fork/src, fork/extensions) - files Hydra owns
+#   1. copy the overlay (fork/src, fork/extensions, fork/resources) - files Hydra owns
 #   2. copy the Pi Host protocol so workbench and host share one definition
 #   3. apply fork/patches - the few edits to upstream files
 # Patches that are already applied are skipped, so this is safe to re-run.
@@ -8,7 +8,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 [ -d "$VSCODE_DIR/.git" ] || { echo "No checkout at $VSCODE_DIR; run pnpm fork:bootstrap" >&2; exit 1; }
 
-for part in src extensions; do
+for part in src extensions resources; do
 	[ -d "$FORK_DIR/$part" ] && rsync -a "$FORK_DIR/$part/" "$VSCODE_DIR/$part/"
 done
 
