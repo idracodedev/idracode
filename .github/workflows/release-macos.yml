@@ -1,0 +1,86 @@
+name: Prepare macOS preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v0.1.0-alpha.1)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-preview-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Use a tag such as v0.1.0-alpha.1."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the pinned Node version
+        id: node
+        env:
+          DEFAULT_BRANCH_COMMIT: ${{ github.sha }}
+        run: |
+          git merge-base --is-ancestor HEAD "$DEFAULT_BRANCH_COMMIT"
+          source scripts/fork/common.sh
+          node_version="$(curl --fail --silent --show-error --retry 3 --max-time 30 \
+            "https://raw.githubusercontent.com/microsoft/vscode/refs/tags/$VSCODE_TAG/.nvmrc")"
+          [[ "$node_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$node_version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: Build, test and package the preview
+        run: |
+          corepack enable
+          bash scripts/release/build-macos-arm64.sh "$RELEASE_TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-arm64-${{ inputs.tag }}
+          path: dist/releases/${{ inputs.tag }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-arm64-${{ inputs.tag }}
+          path: release
+      - name: Open a draft prerelease
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          archive="Idra-Code-${RELEASE_TAG}-macos-arm64.zip"
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "$archive" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "Idra Code $RELEASE_TAG" \
+            --notes "Apple silicon release candidate. This build is ad-hoc signed. Review release notes, signing, notarization and installation before publication."

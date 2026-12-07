@@ -1,0 +1,44 @@
+---
+import Site from '../../layouts/Site.astro';
+import { project } from '../../project';
+
+const clone = `git clone ${project.cloneUrl} idra-code
+cd idra-code`;
+const commands = [
+  'corepack enable',
+  'pnpm fork:bootstrap',
+  'cd vscode',
+  'node build/next/index.ts transpile',
+  'node build/lib/electron.ts',
+  './scripts/code.sh',
+].join('\n');
+---
+<Site title="Build the developer preview | Idra Code" description="Build Idra Code from a source checkout on macOS and review your first Pi agent edit.">
+  <article class="guide frame">
+    <h1>Build Idra from source</h1>
+    <p class="lede">Build the developer preview on macOS, connect your provider, and review your first agent edit.</p>
+    <section>
+      <h2>Get the source</h2>
+      {project.sourcePublished ? (
+        <pre><code>{clone}</code></pre>
+      ) : (
+        <p>These steps start from an existing checkout. See the <a href={project.sourceUrl}>GitHub repository</a> for source availability.</p>
+      )}
+      <p>Install Git, Node 24, Corepack, and the Xcode command line tools. The repository pins pnpm, and <code>vscode/.nvmrc</code> specifies the exact Node version for the editor build after bootstrap.</p>
+    </section>
+    <section>
+      <h2>Build and open the editor</h2>
+      <p>Run the following from the source checkout. Bootstrap fetches the pinned Code-OSS revision and applies the Idra overlay.</p>
+      <pre><code>{commands}</code></pre>
+    </section>
+    <section>
+      <h2>Connect Pi</h2>
+      <p>Open the gear in the Agent pane to choose a model and add provider credentials. You can also use existing Pi CLI credentials. The command palette may list these commands under the earlier Hydra name in preview builds.</p>
+    </section>
+    <section>
+      <h2>Review an edit</h2>
+      <p>Open a small Git project and ask the agent to make a focused edit. Open Changes, inspect the diff, and try undoing a single hunk. For a larger task, try the optional agent worktree.</p>
+    </section>
+    <a class="text-link" href="/">Back to Idra Code</a>
+  </article>
+</Site>

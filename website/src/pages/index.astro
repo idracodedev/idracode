@@ -1,0 +1,62 @@
+---
+import Site from '../layouts/Site.astro';
+import { project } from '../project';
+import { getDownload } from '../download';
+
+const download = getDownload();
+---
+<Site
+  title="Idra Code | A code editor with Pi built in"
+  description="Open a Pi session you started in the terminal and review the agent’s edits in a Code-OSS editor."
+>
+  <section class="hero" aria-labelledby="headline">
+    <div class="hero-inner frame">
+      <div class="hero-copy">
+        <h1 id="headline">A code editor with Pi built in</h1>
+        <p>Open a Pi session you started in the terminal. See what the agent changed and keep or undo a hunk where it landed.</p>
+        <div class="hero-download">
+          <a class="button" href={download?.url ?? '/preview/'}>{download ? 'Download for Mac' : 'Build from source'}</a>
+          {download && <a class="download-details" href="/download/">Apple silicon · Preview</a>}
+        </div>
+      </div>
+
+      <figure class="demo" id="demo">
+        <video id="editor-demo" width="1200" height="720" controls muted playsinline preload="none"
+          poster="/editor/edit-review.webp" aria-describedby="demo-caption">
+          <source src="/editor/edit-review.mp4" type="video/mp4" />
+        </video>
+        <figcaption id="demo-caption">
+          Undo one hunk and keep the rest. Recorded with the test provider.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="details frame">
+    <section aria-labelledby="workflow">
+      <h2 id="workflow">Use the Pi setup you have</h2>
+      <p>Idra is a free, MIT-licensed editor built on Code-OSS. Reopen local Pi sessions, use your existing Pi credentials, and manage Pi packages from the editor. Hosted model requests use your chosen provider and follow its billing and data policies.</p>
+      <p>For a bigger change, give the agent its own Git worktree. If you want to go back to an earlier turn, restore the files from a checkpoint and keep the conversation open.</p>
+    </section>
+    <aside aria-labelledby="preview-title">
+      <h2 id="preview-title">Developer preview</h2>
+      <p>{download ? 'Get the Apple silicon preview or build from source on macOS.' : 'Build the developer preview from source on macOS.'}</p>
+      <ul>
+        <li><a href="/download/">Downloads</a></li>
+        <li><a href="/preview/">Build guide</a></li>
+        <li><a href={project.sourceUrl}>Project on GitHub</a></li>
+      </ul>
+    </aside>
+  </div>
+</Site>
+
+<script>
+  const video = document.querySelector<HTMLVideoElement>('#editor-demo');
+  if (video) {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!motion.matches) void video.play().catch(() => {});
+    motion.addEventListener('change', () => {
+      if (motion.matches) video.pause();
+    });
+  }
+</script>

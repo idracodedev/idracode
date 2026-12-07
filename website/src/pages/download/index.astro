@@ -1,0 +1,31 @@
+---
+import Site from '../../layouts/Site.astro';
+import { getDownload } from '../../download';
+import { project } from '../../project';
+
+const download = getDownload();
+---
+<Site title="Download Idra Code" description="Get the Idra Code Apple silicon preview or build the editor from source.">
+  <article class="guide frame">
+    <h1>Download Idra Code</h1>
+    <p class="lede">Developer preview for Apple silicon Macs.</p>
+    {download ? (
+      <div class="download-file">
+        <a class="button" href={download.url}>Download for Mac</a>
+        <p>ZIP archive{download.size ? ` · ${download.size} MiB` : ''}
+          {download.checksumUrl && <> · <a href={download.checksumUrl}>SHA-256 checksum</a></>}
+        </p>
+      </div>
+    ) : (
+      <p class="download-file">The public build is pending. Follow the <a href="/preview/">macOS build guide</a> to build from source.</p>
+    )}
+    {download && (
+      <section>
+        <h2>Install the preview</h2>
+        <p>Unzip the archive and move the application to Applications.</p>
+        {download.local && <p>The local build appears as Hydra Code in Finder. Apple hasn’t notarized it, so macOS may block it on first launch.</p>}
+      </section>
+    )}
+    <a class="text-link" href={project.sourceUrl}>Project on GitHub</a>
+  </article>
+</Site>

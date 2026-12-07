@@ -1,0 +1,59 @@
+---
+import '../styles/site.css';
+import { project } from '../project';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const socialImage = new URL('/brand/social.png', Astro.site);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Idra Code" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Idra Code, a code editor with Pi built in" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header frame">
+      <a class="brand" href="/" aria-label="Idra Code home">
+        <img src="/brand/idra.svg" width="80" height="40" alt="idra" />
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="/download/" aria-current={Astro.url.pathname === '/download/' ? 'page' : undefined}>Download</a>
+        <a class="project-nav" href={project.sourceUrl}>GitHub</a>
+        <a class="nav-preview" href="/preview/" aria-current={Astro.url.pathname === '/preview/' ? 'page' : undefined}>Build guide</a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="site-footer frame">
+      <a class="brand" href="/" aria-label="Idra Code home">
+        <img src="/brand/idra.svg" width="76" height="38" alt="idra" />
+      </a>
+      <nav aria-label="Footer navigation">
+        <a href="/privacy/">Privacy</a>
+        <a href="/license.txt">MIT License</a>
+        <a href={project.sourceUrl}>GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>
