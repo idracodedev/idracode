@@ -65,11 +65,38 @@ writeFileSync(join(cursorUser, 'keybindings.json'), JSON.stringify([
 ]));
 writeFileSync(join(cursorUser, 'snippets', 'smoke.code-snippets'), JSON.stringify({ hello: { prefix: 'hello', body: 'hello' } }));
 writeFileSync(join(importHome, '.cursor', 'extensions', 'extensions.json'), '[]');
+// Its Open Recent list: a project that still exists, a workspace file, the
+// smoke workspace itself (Idra has it already), one that's gone and a remote.
+const oldProject = join(importHome, 'projects', 'old-project');
+mkdirSync(oldProject, { recursive: true });
+const teamWorkspace = join(importHome, 'projects', 'team.code-workspace');
+writeFileSync(teamWorkspace, JSON.stringify({ folders: [{ path: 'old-project' }] }));
+const { pathToFileURL } = await import('node:url');
+const fileUri = path => pathToFileURL(path).href;
+const cursorRecents = { entries: [
+	{ folderUri: fileUri(oldProject) },
+	{ folderUri: fileUri(workspace) },
+	{ folderUri: fileUri(join(importHome, 'projects', 'deleted')) },
+	{ folderUri: 'vscode-remote://ssh-remote%2Bbox/home/me/app', remoteAuthority: 'ssh-remote+box' },
+	{ workspace: { id: 'team', configPath: fileUri(teamWorkspace) } },
+] };
+mkdirSync(join(cursorUser, 'globalStorage'), { recursive: true });
+await new Promise((done, fail) => {
+	const sqlite3 = require('@vscode/sqlite3');
+	const db = new sqlite3.Database(join(cursorUser, 'globalStorage', 'state.vscdb'), error => {
+		if (error) { return fail(error); }
+		db.serialize(() => {
+			db.run('CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
+			db.run('INSERT INTO ItemTable VALUES (?, ?)', ['history.recentlyOpenedPathsList', JSON.stringify(cursorRecents)]);
+			db.close(error => error ? fail(error) : done());
+		});
+	});
+});
 const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$/i.test(k)));
 
 const app = await _electron.launch({
 	executablePath: join(vscode, '.build/electron/Idra Code.app/Contents/MacOS/Idra'),
-	args: [vscode, `--user-data-dir=${userData}`, `--extensions-dir=${join(userData, 'ext')}`, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', workspace],
+	args: [vscode, `--user-data-dir=${userData}`, `--extensions-dir=${join(userData, 'ext')}`, `--shared-data-dir=${join(userData, 'shared')}`, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', workspace],
 	env: { ...isolatedEnv, PI_CODING_AGENT_DIR: agentDir, HYDRA_WORKTREE_ROOT: worktreeRoot, HYDRA_PI_FAUX: '1', IDRA_IMPORT_HOME: importHome, NODE_ENV: 'development', VSCODE_DEV: '1', VSCODE_CLI: '1' },
 	cwd: vscode,
 	timeout: 90_000,
@@ -113,9 +140,15 @@ try {
 	}
 	if (keybindingsNow.length !== 1 || keybindingsNow[0].key !== 'ctrl+alt+j') { throw new Error('Imported keybindings wrong: ' + JSON.stringify(keybindingsNow)); }
 	if (!existsSync(join(userData, 'User', 'snippets', 'smoke.code-snippets'))) { throw new Error('Snippet not imported'); }
-	if (!/1 setting, 1 keybinding, 1 snippet file\./.test(importedText) || !/Kept 2 settings/.test(importedText)) { throw new Error('Import summary: ' + importedText); }
+	if (!/1 setting, 1 keybinding, 1 snippet file, 2 recent projects\./.test(importedText) || !/Kept 2 settings/.test(importedText)) { throw new Error('Import summary: ' + importedText); }
 	await runCommand('Notifications: Clear All Notifications');
-	console.log('EDITOR IMPORT: offered on first run, settings, keybinding and snippet imported, Idra settings kept OK');
+	// Open Recent: Idra's own project first, then Cursor's in Cursor's order.
+	await runCommand('File: Open Recent...');
+	const recentLabels = (await page.locator('.quick-input-list .monaco-list-row .label-name').allInnerTexts()).map(t => t.trim());
+	await page.keyboard.press('Escape');
+	const order = ['old-project', 'team (Workspace)'].map(name => recentLabels.findIndex(l => l.startsWith(name.split(' ')[0])));
+	if (order.includes(-1) || !(order[0] < order[1]) || recentLabels.some(l => /deleted|app$/.test(l))) { throw new Error('Open Recent after import: ' + JSON.stringify(recentLabels)); }
+	console.log('EDITOR IMPORT: offered on first run, settings, keybinding, snippet and recent projects imported, Idra settings kept OK');
 
 	await runCommand('Idra: Focus Agent');
 	await page.waitForSelector('.hydra-agent .hydra-input', { timeout: 15_000 });

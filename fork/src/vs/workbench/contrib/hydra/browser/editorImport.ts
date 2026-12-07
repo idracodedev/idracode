@@ -22,17 +22,22 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { parse } from '../../../../base/common/json.js';
 import { isLinux, isWindows } from '../../../../base/common/platform.js';
 import { env } from '../../../../base/common/process.js';
-import { joinPath } from '../../../../base/common/resources.js';
+import { extUriBiasedIgnorePathCase, joinPath } from '../../../../base/common/resources.js';
+import { Schemas } from '../../../../base/common/network.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { IExtensionGalleryService } from '../../../../platform/extensionManagement/common/extensionManagement.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
+import { editorImportChannelName, readRecentsCommand } from '../../../../platform/hydra/common/editorImport.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+import { IMainProcessService } from '../../../../platform/ipc/common/mainProcessService.js';
+import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProgressService, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { IQuickInputService, IQuickPickItem } from '../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+import { IRecentFolder, IRecentWorkspace, isRecentFolder, IWorkspacesService, restoreRecentlyOpened } from '../../../../platform/workspaces/common/workspaces.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IJSONEditingService, IJSONValue } from '../../../services/configuration/common/jsonEditing.js';
@@ -48,7 +53,7 @@ interface EditorKind {
 	readonly name: string;
 	/** Folder name under the OS's application data folder; settings are in its `User` folder. */
 	readonly dataFolder: string;
-	/** Folder under home holding `extensions`. */
+	/** Folder under home holding `extensions`; state shared by all its profiles is in `<dotFolder>-shared`. */
 	readonly dotFolder: string;
 }
 
@@ -129,29 +134,32 @@ export interface EditorSetup {
 	readonly keybindings: unknown[];
 	readonly snippets: URI[];
 	readonly extensions: string[];
+	/** Recently opened local folders and workspaces that still exist, most recent first. */
+	readonly recents: (IRecentFolder | IRecentWorkspace)[];
 	/** When its settings last changed, to offer the editor used most recently. */
 	readonly lastUsed: number;
 }
 
-export const enum ImportPart { Settings = 'settings', Keybindings = 'keybindings', Snippets = 'snippets', Extensions = 'extensions' }
-const ALL_PARTS = [ImportPart.Settings, ImportPart.Keybindings, ImportPart.Snippets, ImportPart.Extensions];
+export const enum ImportPart { Settings = 'settings', Keybindings = 'keybindings', Snippets = 'snippets', Extensions = 'extensions', Recents = 'recents' }
+const ALL_PARTS = [ImportPart.Settings, ImportPart.Keybindings, ImportPart.Snippets, ImportPart.Extensions, ImportPart.Recents];
 
 export function isEmptySetup(setup: EditorSetup): boolean {
-	return !Object.keys(setup.settings).length && !setup.keybindings.length && !setup.snippets.length && !setup.extensions.length;
+	return !Object.keys(setup.settings).length && !setup.keybindings.length && !setup.snippets.length && !setup.extensions.length && !setup.recents.length;
 }
 
 /** "1 setting, 3 keybindings" for whichever counts aren't zero. */
-function counts(settings: number, keybindings: number, snippets: number, extensions: number): string {
+function counts(settings: number, keybindings: number, snippets: number, extensions: number, recents: number): string {
 	const parts: string[] = [];
 	if (settings) { parts.push(settings === 1 ? localize('idra.import.oneSetting', "1 setting") : localize('idra.import.settings', "{0} settings", settings)); }
 	if (keybindings) { parts.push(keybindings === 1 ? localize('idra.import.oneKeybinding', "1 keybinding") : localize('idra.import.keybindings', "{0} keybindings", keybindings)); }
 	if (snippets) { parts.push(snippets === 1 ? localize('idra.import.oneSnippet', "1 snippet file") : localize('idra.import.snippets', "{0} snippet files", snippets)); }
 	if (extensions) { parts.push(extensions === 1 ? localize('idra.import.oneExtension', "1 extension") : localize('idra.import.extensions', "{0} extensions", extensions)); }
+	if (recents) { parts.push(recents === 1 ? localize('idra.import.oneRecent', "1 recent project") : localize('idra.import.recents', "{0} recent projects", recents)); }
 	return parts.join(', ');
 }
 
 export function describeSetup(setup: EditorSetup): string {
-	return counts(Object.keys(setup.settings).length, setup.keybindings.length, setup.snippets.length, setup.extensions.length);
+	return counts(Object.keys(setup.settings).length, setup.keybindings.length, setup.snippets.length, setup.extensions.length, setup.recents.length);
 }
 
 export interface ImportReport {
@@ -161,6 +169,8 @@ export interface ImportReport {
 	snippets: number;
 	installed: number;
 	alreadyInstalled: number;
+	/** Recent projects added to Idra's Open Recent list. */
+	recents: number;
 	/** Extensions Idra's gallery doesn't have or that failed to install. */
 	missing: string[];
 	/** Theme settings left out because Idra doesn't have the theme. */
@@ -177,6 +187,9 @@ export class EditorImporter {
 		@IExtensionGalleryService private readonly gallery: IExtensionGalleryService,
 		@IWorkbenchExtensionManagementService private readonly extensions: IWorkbenchExtensionManagementService,
 		@IWorkbenchThemeService private readonly themes: IWorkbenchThemeService,
+		@IWorkspacesService private readonly workspaces: IWorkspacesService,
+		@IMainProcessService private readonly mainProcess: IMainProcessService,
+		@ILogService private readonly log: ILogService,
 	) { }
 
 	/** The editors found on this machine with something to bring over, most recently used first. */
@@ -188,7 +201,7 @@ export class EditorImporter {
 			: isWindows ? (env['APPDATA'] ? URI.file(env['APPDATA']) : joinPath(home, 'AppData', 'Roaming'))
 				: isLinux ? (env['XDG_CONFIG_HOME'] ? URI.file(env['XDG_CONFIG_HOME']) : joinPath(home, '.config'))
 					: joinPath(home, 'Library', 'Application Support');
-		const found = await Promise.all(EDITORS.map(editor => this.read(editor, joinPath(appData, editor.dataFolder, 'User'), joinPath(home, editor.dotFolder, 'extensions'))));
+		const found = await Promise.all(EDITORS.map(editor => this.read(editor, joinPath(appData, editor.dataFolder, 'User'), joinPath(home, editor.dotFolder, 'extensions'), joinPath(home, `${editor.dotFolder}-shared`, 'sharedStorage', 'state.vscdb'))));
 		return found.filter((s): s is EditorSetup => !!s && !isEmptySetup(s)).sort((a, b) => b.lastUsed - a.lastUsed);
 	}
 
@@ -208,7 +221,7 @@ export class EditorImporter {
 		}
 	}
 
-	private async read(editor: EditorKind, userFolder: URI, extensionsFolder: URI): Promise<EditorSetup | undefined> {
+	private async read(editor: EditorKind, userFolder: URI, extensionsFolder: URI, sharedState: URI): Promise<EditorSetup | undefined> {
 		const userFiles = await this.children(userFolder);
 		const extensionFiles = await this.children(extensionsFolder);
 		if (!userFiles.length && !extensionFiles.length) {
@@ -222,6 +235,7 @@ export class EditorImporter {
 		const extensionsJson = await this.readJson(joinPath(extensionsFolder, 'extensions.json'));
 		const extensions = (extensionsJson !== undefined ? extensionIdsFrom(extensionsJson) : extensionIdsFromFolders(extensionFiles.filter(f => f.isDirectory).map(f => f.name)))
 			.filter(id => !isUnportableExtension(id));
+		const recents = await this.readRecents(userFolder, sharedState);
 		const lastUsed = Math.max(0, ...userFiles.map(f => f.mtime ?? 0), ...extensionFiles.map(f => f.mtime ?? 0));
 		return {
 			editor,
@@ -230,19 +244,40 @@ export class EditorImporter {
 			keybindings: Array.isArray(keybindings) ? keybindings : [],
 			snippets,
 			extensions,
+			recents,
 			lastUsed,
 		};
 	}
 
-	async import(setup: EditorSetup, parts: ReadonlySet<ImportPart>, report: (message: string) => void): Promise<ImportReport> {
-		const result: ImportReport = { settings: 0, keptSettings: 0, keybindings: 0, snippets: 0, installed: 0, alreadyInstalled: 0, missing: [], missingThemes: [] };
-		const profile = this.profileService.currentProfile;
-
-		// Extensions first, so themes they bring are there when the settings name them.
-		if (parts.has(ImportPart.Extensions) && setup.extensions.length) {
-			report(localize('idra.import.progress.extensions', "Installing extensions from Open VSX"));
-			await this.installExtensions(setup.extensions, result);
+	/**
+	 * The other editor's Open Recent folders and workspaces: local ones that
+	 * still exist, not its own untitled workspaces. Newer versions keep the list
+	 * in a database shared by all their profiles, older ones in the user's own.
+	 */
+	private async readRecents(userFolder: URI, sharedState: URI): Promise<(IRecentFolder | IRecentWorkspace)[]> {
+		let stored: string | undefined;
+		try {
+			stored = await this.mainProcess.getChannel(editorImportChannelName).call<string | undefined>(readRecentsCommand, [sharedState.fsPath, joinPath(userFolder, 'globalStorage', 'state.vscdb').fsPath]);
+		} catch {
+			return [];
 		}
+		let data: object | undefined;
+		try {
+			data = stored ? JSON.parse(stored) : undefined;
+		} catch {
+			return [];
+		}
+		const candidates = restoreRecentlyOpened(data, this.log).workspaces.filter(recent => {
+			const location = isRecentFolder(recent) ? recent.folderUri : recent.workspace.configPath;
+			return !recent.remoteAuthority && location.scheme === Schemas.file && !extUriBiasedIgnorePathCase.isEqualOrParent(location, userFolder);
+		});
+		const exists = await Promise.all(candidates.map(recent => this.fileService.exists(isRecentFolder(recent) ? recent.folderUri : recent.workspace.configPath).catch(() => false)));
+		return candidates.filter((_, i) => exists[i]);
+	}
+
+	async import(setup: EditorSetup, parts: ReadonlySet<ImportPart>, report: (message: string) => void): Promise<ImportReport> {
+		const result: ImportReport = { settings: 0, keptSettings: 0, keybindings: 0, snippets: 0, installed: 0, alreadyInstalled: 0, recents: 0, missing: [], missingThemes: [] };
+		const profile = this.profileService.currentProfile;
 
 		if (parts.has(ImportPart.Settings)) {
 			report(localize('idra.import.progress.settings', "Importing settings"));
@@ -278,6 +313,26 @@ export class EditorImporter {
 					result.snippets++;
 				}
 			}
+		}
+
+		if (parts.has(ImportPart.Recents) && setup.recents.length) {
+			report(localize('idra.import.progress.recents', "Adding recent projects"));
+			// Idra's own recents stay on top; the other editor's follow in their order.
+			const current = (await this.workspaces.getRecentlyOpened()).workspaces;
+			const location = (recent: IRecentFolder | IRecentWorkspace) => isRecentFolder(recent) ? recent.folderUri : recent.workspace.configPath;
+			const added = setup.recents.filter(recent => !current.some(c => extUriBiasedIgnorePathCase.isEqual(location(c), location(recent))));
+			if (added.length) {
+				await this.workspaces.addRecentlyOpened([...current, ...added]);
+			}
+			result.recents = added.length;
+		}
+
+		// Extensions last, as downloading them can take minutes; themes wait for them.
+		if (parts.has(ImportPart.Extensions) && setup.extensions.length) {
+			report(setup.extensions.length === 1
+				? localize('idra.import.progress.extension', "Installing 1 extension from Open VSX")
+				: localize('idra.import.progress.extensions', "Installing {0} extensions from Open VSX", setup.extensions.length));
+			await this.installExtensions(setup.extensions, result);
 		}
 
 		if (parts.has(ImportPart.Settings)) {
@@ -356,7 +411,7 @@ export class EditorImporter {
 // --- running it ----------------------------------------------------------------------------------
 
 function summary(setup: EditorSetup, r: ImportReport): string {
-	const done = counts(r.settings, r.keybindings, r.snippets, r.installed);
+	const done = counts(r.settings, r.keybindings, r.snippets, r.installed, r.recents);
 	let message = done
 		? localize('idra.import.done', "Imported from {0}: {1}.", setup.editor.name, done)
 		: localize('idra.import.nothing', "Nothing new to import from {0}; Idra already has it.", setup.editor.name);
@@ -431,6 +486,7 @@ registerAction2(class extends Action2 {
 		if (setup.keybindings.length) { items.push({ part: ImportPart.Keybindings, label: localize('idra.import.part.keybindings', "Keybindings"), description: String(setup.keybindings.length), picked: true }); }
 		if (setup.snippets.length) { items.push({ part: ImportPart.Snippets, label: localize('idra.import.part.snippets', "Snippets"), description: localize('idra.import.part.snippetsCount', "{0} files", setup.snippets.length), picked: true }); }
 		if (setup.extensions.length) { items.push({ part: ImportPart.Extensions, label: localize('idra.import.part.extensions', "Extensions"), description: localize('idra.import.part.extensionsCount', "{0}, from Open VSX", setup.extensions.length), picked: true }); }
+		if (setup.recents.length) { items.push({ part: ImportPart.Recents, label: localize('idra.import.part.recents', "Recent Projects"), description: localize('idra.import.part.recentsCount', "{0}, for File > Open Recent", setup.recents.length), picked: true }); }
 		const parts = await quickInput.pick(items, { canPickMany: true, placeHolder: localize('idra.import.pickParts', "What to bring over from {0}", setup.editor.name) });
 		if (!parts?.length) {
 			return;

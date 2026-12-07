@@ -1,22 +1,27 @@
 diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
-index 4152fb65..0f8751ba 100644
+index 4152fb65..53f90401 100644
 --- a/src/vs/code/electron-main/app.ts
 +++ b/src/vs/code/electron-main/app.ts
-@@ -130,6 +130,8 @@ import { ExtensionsProfileScannerService } from '../../platform/extensionManagem
+@@ -130,6 +130,10 @@ import { ExtensionsProfileScannerService } from '../../platform/extensionManagem
  import { LoggerChannel } from '../../platform/log/electron-main/logIpc.js';
  import { ILoggerMainService } from '../../platform/log/electron-main/loggerService.js';
  import { IInitialProtocolUrls, IProtocolUrl } from '../../platform/url/electron-main/url.js';
 +import { PiHostMainChannel } from '../../platform/hydra/electron-main/piHostMainService.js';
 +import { piHostChannelName } from '../../platform/hydra/common/piHost.js';
++import { EditorImportMainChannel } from '../../platform/hydra/electron-main/editorImportMainChannel.js';
++import { editorImportChannelName } from '../../platform/hydra/common/editorImport.js';
  import { IUtilityProcessWorkerMainService, UtilityProcessWorkerMainService } from '../../platform/utilityProcess/electron-main/utilityProcessWorkerMainService.js';
  import { ipcUtilityProcessWorkerChannelName } from '../../platform/utilityProcess/common/utilityProcessWorkerService.js';
  import { ILocalPtyService, LocalReconnectConstants, TerminalIpcChannels, TerminalSettingId } from '../../platform/terminal/common/terminal.js';
-@@ -1406,6 +1408,9 @@ export class CodeApplication extends Disposable {
+@@ -1406,6 +1410,12 @@ export class CodeApplication extends Disposable {
  		const diagnosticsChannel = ProxyChannel.fromService(accessor.get(IDiagnosticsMainService), disposables, { disableMarshalling: true });
  		this.mainProcessNodeIpcServer.registerChannel('diagnostics', diagnosticsChannel);
  
 +		// Hydra: one Pi Host for the whole app, so agents outlive windows
 +		mainProcessElectronServer.registerChannel(piHostChannelName, disposables.add(accessor.get(IInstantiationService).createInstance(PiHostMainChannel)));
++
++		// Idra: reads other editors' recently opened lists for the import
++		mainProcessElectronServer.registerChannel(editorImportChannelName, accessor.get(IInstantiationService).createInstance(EditorImportMainChannel));
 +
  		// Policies (main & shared process)
  		const policyChannel = disposables.add(new PolicyChannel(accessor.get(IPolicyService)));

@@ -5,6 +5,7 @@
 #     agent/       pi's settings, packages, logins and sessions (PI_CODING_AGENT_DIR)
 #     user-data/   Idra's settings and window state (--user-data-dir)
 #     ext/         VS Code extensions (--extensions-dir)
+#     shared/      state Idra shares across profiles, like Open Recent (--shared-data-dir)
 #     worktrees/   agents' git worktrees (HYDRA_WORKTREE_ROOT)
 #
 # Nothing in a sandbox touches ~/.pi/agent, your Idra settings or another
@@ -87,7 +88,7 @@ open)
 	folder="${1:-}"
 	[[ -z "$folder" ]] || folder="$(cd "$folder" && pwd)"
 	use "$dir"
-	args=("--user-data-dir=$dir/user-data" "--extensions-dir=$dir/ext" --skip-welcome --skip-release-notes)
+	args=("--user-data-dir=$dir/user-data" "--extensions-dir=$dir/ext" "--shared-data-dir=$dir/shared" --skip-welcome --skip-release-notes)
 	[[ -z "$folder" ]] || args+=("$folder")
 	app="${IDRA_APP:-$ROOT/VSCode-darwin-arm64/Idra Code.app}"
 	if [[ "$app" != "dev" && -d "$app" ]]; then
