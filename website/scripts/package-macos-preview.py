@@ -1,6 +1,5 @@
-"""Check the Pi runtime in the macOS bundle, ad-hoc sign it and export a local preview ZIP."""
+"""Check the Pi runtime in the macOS bundle, strip build paths, ad-hoc sign it and export a local preview ZIP."""
 
-import os
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PI_HOST = ROOT / "packages/hydra-pi-host"
 BUNDLE = ROOT / "VSCode-darwin-arm64/Idra Code.app"
 OUTPUT = ROOT / "website/.downloads/Idra-Code-preview-macos-arm64.zip"
+HOME = str(Path.home()).encode()
 
 
 def check_pi_host(app_resources):
@@ -18,6 +18,33 @@ def check_pi_host(app_resources):
     host = app_resources / "node_modules/hydra-pi-host"
     if not (host / "dist/index.js").is_file() or not (host / "node_modules").is_dir():
         raise SystemExit("The app bundle has no Pi host. Rebuild it with the fork's patches applied (patch 0009 stages it).")
+
+
+MACH_O = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+
+
+def build_paths(path):
+    """Whether the file mentions the build machine's home folder."""
+    with path.open("rb") as file:
+        return HOME in file.read()
+
+
+def strip_build_paths(app_resources):
+    """Native modules compiled here keep their object files' paths as debug records; strip those."""
+    for path in app_resources.rglob("*"):
+        if path.is_file() and not path.is_symlink() and path.stat().st_size >= 4:
+            with path.open("rb") as file:
+                magic = file.read(4)
+            if magic in MACH_O and build_paths(path):
+                subprocess.run(["strip", "-S", "-x", str(path)], check=True)
+
+
+def check_no_build_paths(app):
+    """The ZIP is public: it must not name the account it was built on."""
+    found = [path.relative_to(app) for path in app.rglob("*") if path.is_file() and not path.is_symlink() and build_paths(path)]
+    if found:
+        listed = "\n  ".join(str(path) for path in found[:20])
+        raise SystemExit(f"These files still contain {HOME.decode()}:\n  {listed}")
 
 
 def main():
@@ -38,6 +65,8 @@ def main():
         for path in (resources / "node_modules/hydra-pi-host").rglob("*"):
             if path.is_symlink() and (not path.exists() or not path.resolve().is_relative_to(app)):
                 raise RuntimeError(f"Unresolved package link in the bundle: {path.relative_to(app)}")
+        strip_build_paths(resources)
+        check_no_build_paths(app)
 
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
