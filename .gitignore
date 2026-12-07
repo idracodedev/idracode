@@ -6,3 +6,8 @@ dist/
 .smoke/
 
 /VSCode-darwin-arm64/
+
+# Internal notes, kept local and out of the public repo.
+/docs/MARKETING.md
+/docs/PI-COMPETITOR-RESEARCH.md
+/docs/HANDOFF.md
