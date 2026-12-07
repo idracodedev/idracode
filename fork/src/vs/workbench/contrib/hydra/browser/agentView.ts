@@ -46,7 +46,7 @@ import { Codicon } from '../../../../base/common/codicons.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { PackageStatusStrip, QuestionCard, stripAnsi, UiAnswer, UiRequest } from './packageUi.js';
 import { AgentTabs, shortTitle } from './agentTabs.js';
-import { describeArgs, pathArg, sameSubagent, SubagentRef, SubagentSidebar, SubagentTranscript } from './agentSubagents.js';
+import { describeArgs, pathArg, sameSubagent, SubagentRef, SubagentSidebar, SubagentTranscript, SubagentWaitingNotice } from './agentSubagents.js';
 import { IActivityService, NumberBadge } from '../../../services/activity/common/activity.js';
 import { IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { INotificationHandle } from '../../../../platform/notification/common/notification.js';
@@ -143,7 +143,7 @@ export class AgentViewPane extends ViewPane {
 	private readonly subagentPoll = this._register(new MutableDisposable());
 	private split!: HTMLElement;
 	/** While a subagent is shown: the main conversation has a question for the user. */
-	private waitingNotice!: HTMLButtonElement;
+	private waitingNotice!: SubagentWaitingNotice;
 	private projectChip!: HTMLButtonElement;
 	/** The project the next new agent runs in, when the user picked one. */
 	private draftCwd: string | undefined;
@@ -245,10 +245,8 @@ export class AgentViewPane extends ViewPane {
 		this.working = append(root, $('.hydra-working', { role: 'status', 'aria-live': 'off' }));
 		this.working.hidden = true;
 		// Approvals and questions, a subagent's too, wait in the conversation; point there while a subagent is shown.
-		this.waitingNotice = append(root, $('button.hydra-subagent-waiting', { type: 'button' })) as HTMLButtonElement;
-		this.waitingNotice.textContent = localize('hydra.subagentWaiting', "Waiting for your answer in the main conversation. Show it");
-		this.waitingNotice.hidden = true;
-		this._register(addDisposableListener(this.waitingNotice, EventType.CLICK, () => void this.showSubagent(undefined)));
+		this.waitingNotice = this._register(new SubagentWaitingNotice(root));
+		this._register(this.waitingNotice.onDidClick(() => void this.showSubagent(undefined)));
 
 		this.changesPanel = append(root, $('.hydra-changes', { role: 'region', 'aria-label': localize('hydra.changesLabel', "Agent changes") }));
 		this.renderChangesScheduler = this._register(new RunOnceScheduler(() => this.renderChanges(), 100));
@@ -886,7 +884,7 @@ export class AgentViewPane extends ViewPane {
 
 	private updateWaitingNotice(): void {
 		if (this.waitingNotice) {
-			this.waitingNotice.hidden = !this.shownSubagent || (this.approvals.size === 0 && this.questions.size === 0);
+			this.waitingNotice.update(!!this.shownSubagent, this.approvals.size > 0 || this.questions.size > 0);
 		}
 	}
 

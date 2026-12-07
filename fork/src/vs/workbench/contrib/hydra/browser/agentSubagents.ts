@@ -175,6 +175,31 @@ export class SubagentSidebar extends Disposable {
 	}
 }
 
+/**
+ * Approvals and questions, a subagent's too, wait in the main conversation.
+ * While a subagent is shown this points there, so a waiting run does not look like a working one.
+ */
+export class SubagentWaitingNotice extends Disposable {
+
+	readonly element: HTMLButtonElement;
+
+	private readonly _onDidClick = this._register(new Emitter<void>());
+	/** The user wants the main conversation back. */
+	readonly onDidClick = this._onDidClick.event;
+
+	constructor(parent: HTMLElement) {
+		super();
+		this.element = append(parent, $('button.hydra-subagent-waiting', { type: 'button' })) as HTMLButtonElement;
+		this.element.textContent = localize('hydra.subagentWaiting', "Waiting for your answer in the main conversation. Show it");
+		this.element.hidden = true;
+		this._register(addDisposableListener(this.element, EventType.CLICK, () => this._onDidClick.fire()));
+	}
+
+	update(subagentShown: boolean, waiting: boolean): void {
+		this.element.hidden = !(subagentShown && waiting);
+	}
+}
+
 export interface SubagentTranscriptHooks extends ProseHooks {
 	/** Turns a tool's path argument into a link to the file. */
 	readonly linkifyPath: (target: HTMLElement, path: string) => void;
