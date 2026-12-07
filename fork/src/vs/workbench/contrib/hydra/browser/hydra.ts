@@ -28,6 +28,7 @@ export const enum HydraCommands {
 	inspectRequest = 'idra.harness.inspectRequest',
 	showSystemPrompt = 'idra.harness.showSystemPrompt',
 	openAgentInTerminal = 'idra.openAgentInTerminal',
+	importFromEditor = 'idra.importFromEditor',
 }
 
 export const enum HydraSettings {

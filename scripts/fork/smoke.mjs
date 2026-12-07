@@ -47,12 +47,30 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8',
 git(workspace, 'init', '-q', '-b', 'main');
 git(workspace, 'add', '-A');
 git(workspace, 'commit', '-q', '-m', 'start');
+// A fake Cursor for the first-run import, so the real one in ~ is never read.
+const importHome = join(userData, 'import-home');
+const cursorUser = join(importHome, 'Library', 'Application Support', 'Cursor', 'User');
+mkdirSync(join(cursorUser, 'snippets'), { recursive: true });
+mkdirSync(join(importHome, '.cursor', 'extensions'), { recursive: true });
+writeFileSync(join(cursorUser, 'settings.json'), `{
+	// comments and trailing commas, as people write them
+	"files.trimTrailingWhitespace": true,
+	"cursor.cpp.enablePartialAccepts": true,
+	"workbench.startupEditor": "welcomePage",
+	"workbench.colorTheme": "Monokai",
+}`);
+writeFileSync(join(cursorUser, 'keybindings.json'), JSON.stringify([
+	{ key: 'ctrl+alt+j', command: 'workbench.action.toggleSidebarVisibility' },
+	{ key: 'cmd+k', command: 'aipopup.action.modal.generate' },
+]));
+writeFileSync(join(cursorUser, 'snippets', 'smoke.code-snippets'), JSON.stringify({ hello: { prefix: 'hello', body: 'hello' } }));
+writeFileSync(join(importHome, '.cursor', 'extensions', 'extensions.json'), '[]');
 const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$/i.test(k)));
 
 const app = await _electron.launch({
 	executablePath: join(vscode, '.build/electron/Idra Code.app/Contents/MacOS/Idra'),
 	args: [vscode, `--user-data-dir=${userData}`, `--extensions-dir=${join(userData, 'ext')}`, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', workspace],
-	env: { ...isolatedEnv, PI_CODING_AGENT_DIR: agentDir, HYDRA_WORKTREE_ROOT: worktreeRoot, HYDRA_PI_FAUX: '1', NODE_ENV: 'development', VSCODE_DEV: '1', VSCODE_CLI: '1' },
+	env: { ...isolatedEnv, PI_CODING_AGENT_DIR: agentDir, HYDRA_WORKTREE_ROOT: worktreeRoot, HYDRA_PI_FAUX: '1', IDRA_IMPORT_HOME: importHome, NODE_ENV: 'development', VSCODE_DEV: '1', VSCODE_CLI: '1' },
 	cwd: vscode,
 	timeout: 90_000,
 });
@@ -80,6 +98,24 @@ try {
 		await page.keyboard.press('Enter');
 		await page.waitForTimeout(800);
 	};
+
+	// First run offers to bring the fake Cursor's setup over; importing keeps what Idra has set.
+	const offer = page.locator('.notification-toast', { hasText: 'Bring your setup over from Cursor' });
+	await offer.waitFor({ timeout: 30_000 }).catch(() => { throw new Error('No first-run import offer'); });
+	await offer.locator('.monaco-button', { hasText: 'Import from Cursor' }).click();
+	const imported = page.locator('.notification-toast', { hasText: 'Imported from Cursor' });
+	await imported.waitFor({ timeout: 30_000 }).catch(async () => { throw new Error('Import did not finish: ' + await page.locator('.notification-toast').allInnerTexts()); });
+	const importedText = (await imported.innerText()).replace(/\s+/g, ' ');
+	const settingsNow = JSON.parse(readFileSync(join(userData, 'User', 'settings.json'), 'utf8'));
+	const keybindingsNow = JSON.parse(readFileSync(join(userData, 'User', 'keybindings.json'), 'utf8'));
+	if (settingsNow['files.trimTrailingWhitespace'] !== true || 'cursor.cpp.enablePartialAccepts' in settingsNow || settingsNow['workbench.startupEditor'] !== 'none' || settingsNow['workbench.colorTheme'] !== theme) {
+		throw new Error('Imported settings wrong: ' + JSON.stringify(settingsNow));
+	}
+	if (keybindingsNow.length !== 1 || keybindingsNow[0].key !== 'ctrl+alt+j') { throw new Error('Imported keybindings wrong: ' + JSON.stringify(keybindingsNow)); }
+	if (!existsSync(join(userData, 'User', 'snippets', 'smoke.code-snippets'))) { throw new Error('Snippet not imported'); }
+	if (!/1 setting, 1 keybinding, 1 snippet file\./.test(importedText) || !/Kept 2 settings/.test(importedText)) { throw new Error('Import summary: ' + importedText); }
+	await runCommand('Notifications: Clear All Notifications');
+	console.log('EDITOR IMPORT: offered on first run, settings, keybinding and snippet imported, Idra settings kept OK');
 
 	await runCommand('Idra: Focus Agent');
 	await page.waitForSelector('.hydra-agent .hydra-input', { timeout: 15_000 });

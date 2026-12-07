@@ -34,6 +34,7 @@ import { HarnessViewPane, openHarnessDocument, reloadHarness } from './harnessVi
 import { IHydraAgents } from './hydraAgents.js';
 import './agentChanges.js';
 import './agentTerminal.js';
+import './editorImport.js';
 import './agentChangesEditor.js';
 import './autocomplete.js';
 import './inlineEdit.js';
