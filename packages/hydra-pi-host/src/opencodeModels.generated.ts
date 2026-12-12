@@ -2,9 +2,49 @@
 import type { OpenCodeSnapshot } from "./opencodeModels.js";
 
 export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
-	fetchedAt: "2026-12-07T11:29:26.699Z",
+	fetchedAt: "2026-12-12T06:40:26.843Z",
 	providers: {
 		"opencode": [
+			{
+				"id": "amazon-ergo-1.0",
+				"name": "Amazon Ergo 1.0",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 1.1,
+							"cache": {
+								"read": 0.033,
+								"write": 1.375
+							}
+						},
+						"output": {
+							"price": 3.3
+						}
+					}
+				}
+			},
 			{
 				"id": "big-pickle",
 				"name": "Big Pickle",
@@ -541,51 +581,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "claude-sonnet-4-5",
-				"name": "Claude Sonnet 4.5",
-				"type": "chat",
-				"recommended_api": "messages",
-				"api": {
-					"messages": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image/jpeg",
-						"image/png",
-						"image/gif",
-						"image/webp",
-						"application/pdf"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 1000000,
-					"output": 64000
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 3,
-							"cache": {
-								"read": 0.3,
-								"write": 3.75
-							}
-						},
-						"output": {
-							"price": 15
-						}
-					}
-				}
-			},
-			{
 				"id": "claude-sonnet-4-6",
 				"name": "Claude Sonnet 4.6",
 				"type": "chat",
@@ -889,8 +884,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "flint-40b-free",
-				"name": "Flint 40B Free",
+				"id": "flint-v1.1-free",
+				"name": "Flint 1.1 Free",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -911,7 +906,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"limit": {
 					"context": 262144,
-					"output": 65536
+					"output": 262144
 				},
 				"cost": {
 					"text": {
@@ -1704,49 +1699,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 8.5
-						}
-					}
-				}
-			},
-			{
-				"id": "gpt-5-nano",
-				"name": "GPT-5 Nano",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image/jpeg",
-						"image/png",
-						"image/gif",
-						"image/webp"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 400000,
-					"output": 128000
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0.05,
-							"cache": {
-								"read": 0.005
-							}
-						},
-						"output": {
-							"price": 0.4
 						}
 					}
 				}
@@ -2790,6 +2742,60 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "gpt-6.3-astra",
+				"name": "GPT-6.3 Astra",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"application/pdf",
+						"audio/wav",
+						"audio/mpeg",
+						"audio/mp4",
+						"audio/webm",
+						"audio/ogg",
+						"audio/pcm"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1050000,
+					"output": 128000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 8,
+							"cache": {
+								"read": 0.4,
+								"write": {
+									"30m": 10,
+									"12h": 20
+								}
+							}
+						},
+						"output": {
+							"price": 40
+						}
+					}
+				}
+			},
+			{
 				"id": "grok-4.5",
 				"name": "Grok 4.5",
 				"type": "chat",
@@ -3419,6 +3425,51 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "muse-ember-1.1-free",
+				"name": "Muse Ember 1.1 Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"video/mp4",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 270000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
+						}
+					}
+				}
+			},
+			{
 				"id": "muse-spark-1.2",
 				"name": "Muse Spark 1.2",
 				"type": "chat",
@@ -3842,6 +3893,63 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "qwen3.8-omni-flash",
+				"name": "Qwen3.8 Omni Flash",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/bmp",
+						"image/jpeg",
+						"image/png",
+						"image/tiff",
+						"image/webp",
+						"image/heic",
+						"audio/amr",
+						"audio/wav",
+						"audio/3gpp",
+						"audio/aac",
+						"audio/mpeg",
+						"video/mp4",
+						"video/x-msvideo",
+						"video/x-matroska",
+						"video/quicktime",
+						"video/x-flv",
+						"video/x-ms-wmv"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.113,
+							"cache": {
+								"read": 0.014,
+								"write": 0.113
+							}
+						},
+						"output": {
+							"price": 0.382
+						}
+					}
+				}
+			},
+			{
 				"id": "seaglass-alpha-free",
 				"name": "Seaglass Alpha Free",
 				"type": "chat",
@@ -3908,49 +4016,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				"limit": {
 					"context": 4194304,
 					"output": 4194304
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0,
-							"cache": {
-								"read": 0
-							}
-						},
-						"output": {
-							"price": 0
-						}
-					}
-				}
-			},
-			{
-				"id": "tinsel-alpha-free",
-				"name": "Tinsel Alpha Free",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image",
-						"video",
-						"audio",
-						"application/pdf"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 1048576,
-					"output": 524288
 				},
 				"cost": {
 					"text": {
@@ -4130,6 +4195,49 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0.6
+						}
+					}
+				}
+			},
+			{
+				"id": "deepseek-v4.1-flash-fast",
+				"name": "DeepSeek V4.1 Flash Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 384000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.3,
+							"cache": {
+								"read": 0.006
+							}
+						},
+						"output": {
+							"price": 1.2
 						}
 					}
 				}
@@ -4986,6 +5094,51 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 3.1
+						}
+					}
+				}
+			},
+			{
+				"id": "muse-ember-1.1-free",
+				"name": "Muse Ember 1.1 Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"video/mp4",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 270000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
 						}
 					}
 				}
