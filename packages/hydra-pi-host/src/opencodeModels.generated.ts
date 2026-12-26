@@ -2,9 +2,49 @@
 import type { OpenCodeSnapshot } from "./opencodeModels.js";
 
 export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
-	fetchedAt: "2026-12-07T11:29:26.699Z",
+	fetchedAt: "2026-12-26T05:51:19.832Z",
 	providers: {
 		"opencode": [
+			{
+				"id": "amazon-ergo-1.0",
+				"name": "Amazon Ergo 1.0",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 1.1,
+							"cache": {
+								"read": 0.033,
+								"write": 1.375
+							}
+						},
+						"output": {
+							"price": 3.3
+						}
+					}
+				}
+			},
 			{
 				"id": "big-pickle",
 				"name": "Big Pickle",
@@ -541,8 +581,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "claude-sonnet-4-5",
-				"name": "Claude Sonnet 4.5",
+				"id": "claude-opus-5-6",
+				"name": "Claude Opus 5.6",
 				"type": "chat",
 				"recommended_api": "messages",
 				"api": {
@@ -568,19 +608,19 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"limit": {
 					"context": 1000000,
-					"output": 64000
+					"output": 128000
 				},
 				"cost": {
 					"text": {
 						"input": {
-							"price": 3,
+							"price": 4,
 							"cache": {
-								"read": 0.3,
-								"write": 3.75
+								"read": 0.2,
+								"write": 5
 							}
 						},
 						"output": {
-							"price": 15
+							"price": 20
 						}
 					}
 				}
@@ -721,6 +761,51 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "claude-sonnet-5-6",
+				"name": "Claude Sonnet 5.6",
+				"type": "chat",
+				"recommended_api": "messages",
+				"api": {
+					"messages": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 128000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 2,
+							"cache": {
+								"read": 0.1,
+								"write": 2.5
+							}
+						},
+						"output": {
+							"price": 10
+						}
+					}
+				}
+			},
+			{
 				"id": "deepseek-v4-pro",
 				"name": "DeepSeek V4 Pro",
 				"type": "chat",
@@ -761,7 +846,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 			},
 			{
 				"id": "deepseek-v4.1-flash",
-				"name": "DeepSeek V4.1 Flash 1017",
+				"name": "DeepSeek V4.1 Flash 1214",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -803,8 +888,51 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "deepseek-v4.1-flash-fast",
+				"name": "DeepSeek V4.1 Flash 1214 Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 384000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.6,
+							"cache": {
+								"read": 0.012
+							}
+						},
+						"output": {
+							"price": 2.4
+						}
+					}
+				}
+			},
+			{
 				"id": "deepseek-v4.1-flash-free",
-				"name": "DeepSeek V4.1 Flash Free",
+				"name": "DeepSeek V4.1 Flash 1214 Free",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -847,7 +975,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 			},
 			{
 				"id": "deepseek-v4.1-flash-ultra-fast",
-				"name": "DeepSeek V4.1 Flash Ultra Fast",
+				"name": "DeepSeek V4.1 Flash 1214 Ultra Fast",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -889,8 +1017,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "flint-40b-free",
-				"name": "Flint 40B Free",
+				"id": "flint-v1.1-free",
+				"name": "Flint 1.1 Free",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -911,7 +1039,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"limit": {
 					"context": 262144,
-					"output": 65536
+					"output": 262144
 				},
 				"cost": {
 					"text": {
@@ -1540,6 +1668,74 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "gemini-helium",
+				"name": "Gemini Helium",
+				"type": "chat",
+				"recommended_api": "interactions",
+				"api": {
+					"generate-content": {},
+					"interactions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/png",
+						"image/jpeg",
+						"image/webp",
+						"image/heic",
+						"image/heif",
+						"video/mp4",
+						"video/mpeg",
+						"video/mov",
+						"video/avi",
+						"video/x-flv",
+						"video/mpg",
+						"video/webm",
+						"video/wmv",
+						"video/3gpp",
+						"audio/wav",
+						"audio/mp3",
+						"audio/aiff",
+						"audio/aac",
+						"audio/ogg",
+						"audio/flac",
+						"audio/mpeg",
+						"audio/m4a",
+						"audio/l16",
+						"audio/opus",
+						"audio/alaw",
+						"audio/mulaw",
+						"audio/webm",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 65536
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 1.5,
+							"cache": {
+								"read": 0.075
+							}
+						},
+						"output": {
+							"price": 7.5
+						}
+					}
+				}
+			},
+			{
 				"id": "glm-5.3",
 				"name": "GLM-5.3",
 				"type": "chat",
@@ -1574,6 +1770,45 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 1.76
+						}
+					}
+				}
+			},
+			{
+				"id": "glm-5.3-fast",
+				"name": "GLM-5.3 Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 2.8,
+							"cache": {
+								"read": 0.52
+							}
+						},
+						"output": {
+							"price": 8.8
 						}
 					}
 				}
@@ -1704,49 +1939,6 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 8.5
-						}
-					}
-				}
-			},
-			{
-				"id": "gpt-5-nano",
-				"name": "GPT-5 Nano",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image/jpeg",
-						"image/png",
-						"image/gif",
-						"image/webp"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 400000,
-					"output": 128000
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0.05,
-							"cache": {
-								"read": 0.005
-							}
-						},
-						"output": {
-							"price": 0.4
 						}
 					}
 				}
@@ -2790,6 +2982,60 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "gpt-6.3-astra",
+				"name": "GPT-6.3 Astra",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"application/pdf",
+						"audio/wav",
+						"audio/mpeg",
+						"audio/mp4",
+						"audio/webm",
+						"audio/ogg",
+						"audio/pcm"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1050000,
+					"output": 128000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 8,
+							"cache": {
+								"read": 0.4,
+								"write": {
+									"30m": 10,
+									"12h": 20
+								}
+							}
+						},
+						"output": {
+							"price": 40
+						}
+					}
+				}
+			},
+			{
 				"id": "grok-4.5",
 				"name": "Grok 4.5",
 				"type": "chat",
@@ -2958,8 +3204,51 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "hy4",
+				"name": "Hy4",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/webp",
+						"image/gif"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 65536
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.834,
+							"cache": {
+								"read": 0.042
+							}
+						},
+						"output": {
+							"price": 2.501
+						}
+					}
+				}
+			},
+			{
 				"id": "hy4-flash-free",
-				"name": "Hy4 flash Free",
+				"name": "Hy4.1 flash Free",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -3152,6 +3441,62 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "kimi-k3.1-pro-fast",
+				"name": "Kimi K3.1 Pro Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"image/bmp",
+						"image/heic",
+						"image/heif",
+						"video/mp4",
+						"video/mpeg",
+						"video/mov",
+						"video/avi",
+						"video/x-flv",
+						"video/mpg",
+						"video/webm",
+						"video/wmv",
+						"video/3gpp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 1048576
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 4,
+							"cache": {
+								"read": 0.4,
+								"write": 4
+							}
+						},
+						"output": {
+							"price": 20
+						}
+					}
+				}
+			},
+			{
 				"id": "mimo-v2.6-flash-free",
 				"name": "MiMo-V2.6-Flash Free",
 				"type": "chat",
@@ -3330,6 +3675,54 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
+				"id": "minimax-m3.1-flash",
+				"name": "MiniMax M3.1 Flash",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"video/mp4",
+						"video/x-msvideo",
+						"video/quicktime",
+						"video/x-matroska"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 524288
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.15,
+							"cache": {
+								"read": 0.015,
+								"write": 0.15
+							}
+						},
+						"output": {
+							"price": 0.6
+						}
+					}
+				}
+			},
+			{
 				"id": "mistral-large-4",
 				"name": "Mistral Large 4",
 				"type": "chat",
@@ -3414,6 +3807,96 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0.5
+						}
+					}
+				}
+			},
+			{
+				"id": "muse-ember-1.1",
+				"name": "Muse Ember 1.1",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"video/mp4",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 270000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.07,
+							"cache": {
+								"read": 0.002
+							}
+						},
+						"output": {
+							"price": 0.35
+						}
+					}
+				}
+			},
+			{
+				"id": "muse-ember-1.1-free",
+				"name": "Muse Ember 1.1 Free",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"video/mp4",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 270000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0,
+							"cache": {
+								"read": 0
+							}
+						},
+						"output": {
+							"price": 0
 						}
 					}
 				}
@@ -3599,8 +4082,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "nemotron-3.5-super-vl-free",
-				"name": "Nemotron 3.5 Super VL Free",
+				"id": "nemotron-3.5-super-vl",
+				"name": "Nemotron 3.5 Super VL",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -3610,7 +4093,47 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					"input": [
 						"text",
 						"image/jpeg",
-						"image/png"
+						"image/png",
+						"image/gif"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 262144,
+					"output": 262144
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.15,
+							"cache": {
+								"read": 0.02
+							}
+						},
+						"output": {
+							"price": 0.5
+						}
+					}
+				}
+			},
+			{
+				"id": "nemotron-3.5-super-vl-free",
+				"name": "Nemotron 3.5 Super VL Free",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text"
 					]
 				},
 				"capabilities": {
@@ -3842,8 +4365,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "seaglass-alpha-free",
-				"name": "Seaglass Alpha Free",
+				"id": "qwen3.8-omni-flash",
+				"name": "Qwen3.8 Omni Flash",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -3851,7 +4374,24 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"modalities": {
 					"input": [
-						"text"
+						"text",
+						"image/bmp",
+						"image/jpeg",
+						"image/png",
+						"image/tiff",
+						"image/webp",
+						"image/heic",
+						"audio/amr",
+						"audio/wav",
+						"audio/3gpp",
+						"audio/aac",
+						"audio/mpeg",
+						"video/mp4",
+						"video/x-msvideo",
+						"video/x-matroska",
+						"video/quicktime",
+						"video/x-flv",
+						"video/x-ms-wmv"
 					]
 				},
 				"capabilities": {
@@ -3863,105 +4403,20 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					}
 				},
 				"limit": {
-					"context": 1048576,
+					"context": 1000000,
 					"output": 131072
 				},
 				"cost": {
 					"text": {
 						"input": {
-							"price": 0,
+							"price": 0.113,
 							"cache": {
-								"read": 0
+								"read": 0.014,
+								"write": 0.113
 							}
 						},
 						"output": {
-							"price": 0
-						}
-					}
-				}
-			},
-			{
-				"id": "subq-savant-1.4-free",
-				"name": "SubQ Savant 1.4 Free",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image/png",
-						"image/jpeg",
-						"image/webp",
-						"application/pdf"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 4194304,
-					"output": 4194304
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0,
-							"cache": {
-								"read": 0
-							}
-						},
-						"output": {
-							"price": 0
-						}
-					}
-				}
-			},
-			{
-				"id": "tinsel-alpha-free",
-				"name": "Tinsel Alpha Free",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image",
-						"video",
-						"audio",
-						"application/pdf"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 1048576,
-					"output": 524288
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0,
-							"cache": {
-								"read": 0
-							}
-						},
-						"output": {
-							"price": 0
+							"price": 0.382
 						}
 					}
 				}
@@ -4093,7 +4548,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 			},
 			{
 				"id": "deepseek-v4.1-flash",
-				"name": "DeepSeek V4.1 Flash 1017",
+				"name": "DeepSeek V4.1 Flash 1214",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -4130,6 +4585,49 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 0.6
+						}
+					}
+				}
+			},
+			{
+				"id": "deepseek-v4.1-flash-fast",
+				"name": "DeepSeek V4.1 Flash 1214 Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 384000
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.3,
+							"cache": {
+								"read": 0.006
+							}
+						},
+						"output": {
+							"price": 1.2
 						}
 					}
 				}
@@ -4237,6 +4735,45 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 4.4
+						}
+					}
+				}
+			},
+			{
+				"id": "glm-5.3-fast",
+				"name": "GLM-5.3 Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1000000,
+					"output": 131072
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 2.8,
+							"cache": {
+								"read": 0.52
+							}
+						},
+						"output": {
+							"price": 8.8
 						}
 					}
 				}
@@ -4510,7 +5047,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 			},
 			{
 				"id": "hy4-flash",
-				"name": "Hy4 flash",
+				"name": "Hy4.1 flash",
 				"type": "chat",
 				"recommended_api": "chat-completions",
 				"api": {
@@ -4573,7 +5110,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 					}
 				},
 				"limit": {
-					"context": 262144,
+					"context": 1048576,
 					"output": 131072
 				},
 				"cost": {
@@ -4698,6 +5235,118 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						},
 						"output": {
 							"price": 10
+						}
+					}
+				}
+			},
+			{
+				"id": "kimi-k3.1-pro-fast",
+				"name": "Kimi K3.1 Pro Fast",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"image/bmp",
+						"image/heic",
+						"image/heif",
+						"video/mp4",
+						"video/mpeg",
+						"video/mov",
+						"video/avi",
+						"video/x-flv",
+						"video/mpg",
+						"video/webm",
+						"video/wmv",
+						"video/3gpp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 1048576
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 4,
+							"cache": {
+								"read": 0.4,
+								"write": 4
+							}
+						},
+						"output": {
+							"price": 20
+						}
+					}
+				}
+			},
+			{
+				"id": "kimi-k3.2-flash",
+				"name": "Kimi K3.2 Flash",
+				"type": "chat",
+				"recommended_api": "chat-completions",
+				"api": {
+					"chat-completions": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/jpeg",
+						"image/png",
+						"image/gif",
+						"image/webp",
+						"image/bmp",
+						"image/heic",
+						"image/heif",
+						"video/mp4",
+						"video/mpeg",
+						"video/mov",
+						"video/avi",
+						"video/x-flv",
+						"video/mpg",
+						"video/webm",
+						"video/wmv",
+						"video/3gpp"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 1048576,
+					"output": 1048576
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.3,
+							"cache": {
+								"read": 0.006,
+								"write": 0.3
+							}
+						},
+						"output": {
+							"price": 1.2
 						}
 					}
 				}
@@ -4961,7 +5610,11 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						"image/jpeg",
 						"image/png",
 						"image/gif",
-						"image/webp"
+						"image/webp",
+						"video/mp4",
+						"video/x-msvideo",
+						"video/quicktime",
+						"video/x-matroska"
 					]
 				},
 				"capabilities": {
@@ -4991,8 +5644,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "muse-spark-1.2-contributor",
-				"name": "Muse Spark 1.2 Contributor",
+				"id": "muse-ember-1.1",
+				"name": "Muse Ember 1.1",
 				"type": "chat",
 				"recommended_api": "responses",
 				"api": {
@@ -5006,9 +5659,7 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 						"image/gif",
 						"image/webp",
 						"video/mp4",
-						"application/pdf",
-						"audio/mpeg",
-						"audio/wav"
+						"application/pdf"
 					]
 				},
 				"capabilities": {
@@ -5021,65 +5672,18 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				},
 				"limit": {
 					"context": 1048576,
-					"output": 131072
+					"output": 270000
 				},
 				"cost": {
 					"text": {
 						"input": {
-							"price": 0.1,
+							"price": 0.07,
 							"cache": {
 								"read": 0.002
 							}
 						},
 						"output": {
-							"price": 0.2
-						}
-					}
-				}
-			},
-			{
-				"id": "muse-spark-1.3-contributor",
-				"name": "Muse Spark 1.3 Contributor",
-				"type": "chat",
-				"recommended_api": "responses",
-				"api": {
-					"responses": {}
-				},
-				"modalities": {
-					"input": [
-						"text",
-						"image/jpeg",
-						"image/png",
-						"image/gif",
-						"image/webp",
-						"video/mp4",
-						"application/pdf",
-						"audio/mpeg",
-						"audio/wav"
-					]
-				},
-				"capabilities": {
-					"tools": {
-						"supported": true
-					},
-					"reasoning": {
-						"supported": true
-					}
-				},
-				"limit": {
-					"context": 1048576,
-					"output": 131072
-				},
-				"cost": {
-					"text": {
-						"input": {
-							"price": 0.1,
-							"cache": {
-								"read": 0.002
-							}
-						},
-						"output": {
-							"price": 0.2
+							"price": 0.35
 						}
 					}
 				}
@@ -5342,8 +5946,8 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				}
 			},
 			{
-				"id": "subq-savant-1.4-free",
-				"name": "SubQ Savant 1.4 Free",
+				"id": "subq-savant-1.4",
+				"name": "SubQ Savant 1.4",
 				"type": "chat",
 				"recommended_api": "responses",
 				"api": {
@@ -5373,13 +5977,56 @@ export const OPENCODE_SNAPSHOT: OpenCodeSnapshot = {
 				"cost": {
 					"text": {
 						"input": {
-							"price": 0,
+							"price": 0.1,
 							"cache": {
-								"read": 0
+								"read": 0.01
 							}
 						},
 						"output": {
-							"price": 0
+							"price": 0.5
+						}
+					}
+				}
+			},
+			{
+				"id": "subq-savant-1.5",
+				"name": "SubQ Savant 1.5",
+				"type": "chat",
+				"recommended_api": "responses",
+				"api": {
+					"responses": {}
+				},
+				"modalities": {
+					"input": [
+						"text",
+						"image/png",
+						"image/jpeg",
+						"image/webp",
+						"application/pdf"
+					]
+				},
+				"capabilities": {
+					"tools": {
+						"supported": true
+					},
+					"reasoning": {
+						"supported": true
+					}
+				},
+				"limit": {
+					"context": 4194304,
+					"output": 4194304
+				},
+				"cost": {
+					"text": {
+						"input": {
+							"price": 0.1,
+							"cache": {
+								"read": 0.01
+							}
+						},
+						"output": {
+							"price": 0.5
 						}
 					}
 				}
